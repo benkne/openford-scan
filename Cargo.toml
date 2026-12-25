@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["obd2", "elm327", "ford", "diagnostics", "uds"]
 categories = ["gui", "hardware-support"]
-exclude = ["docs/screenshots/"]
+exclude = ["assets/", "docs/screenshots/"]
 
 [[bin]]
 name = "openford-scan"

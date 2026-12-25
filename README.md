@@ -1,9 +1,28 @@
-# OpenFord Scan
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="OpenFord Scan" width="440">
+  </picture>
+</p>
 
-An open-source diagnostic tool for Ford vehicles, written in Rust. It talks to ELM327 and
-STN-based (OBDLink, vLinker, …) adapters over a serial / USB port and uses the public OBD-II
-and UDS standards. It comes with a built-in **practice car**, so you can try every screen
-without a vehicle.
+<p align="center">
+  <strong>Open-source diagnostics for Ford vehicles.</strong><br>
+  Talks to ELM327 and STN-based adapters (OBDLink, vLinker, …) over the public OBD-II and UDS standards,<br>
+  and comes with a built-in practice car, so you can try every screen without a vehicle.
+</p>
+
+<p align="center">
+  <a href="https://github.com/benkne/openford-scan/releases/latest"><img src="https://img.shields.io/github/v/release/benkne/openford-scan?color=4f8cff&label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1a212b" alt="Platform: Windows, macOS, Linux">
+  <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-b84f30" alt="Built with Rust and egui">
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-6b665e" alt="License: MIT or Apache-2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/benkne/openford-scan/releases/latest"><strong>Download</strong></a>
+  &nbsp;·&nbsp; <a href="#usage">Usage</a>
+  &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+</p>
 
 ![Fault codes](docs/screenshots/fault.png)
 
