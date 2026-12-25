@@ -1201,7 +1201,7 @@ impl App {
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             card_title(ui, "About");
-            ui.label("OpenFord Scan 0.1 — open-source (MIT / Apache-2.0), written in Rust.");
+            ui.label(concat!("OpenFord Scan ", env!("CARGO_PKG_VERSION"), " — open-source (MIT / Apache-2.0), written in Rust."));
             ui.label(RichText::new("Reads and clears fault codes and shows live data using the public OBD-II and UDS standards. Recordings and logs are saved to Documents › OpenFord Scan.").size(13.0).color(pal().muted));
         });
     }

@@ -26,7 +26,7 @@
 
 ![Fault codes](docs/screenshots/fault.png)
 
-> **Status: early (0.1).** So far it has only been tested against the built-in practice car.
+> **Status: early (0.2).** So far it has only been tested against the built-in practice car.
 > Reports from real adapters and vehicles are very welcome. See [Contributing](#contributing).
 
 ## Features
