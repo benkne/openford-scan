@@ -25,22 +25,22 @@ pub fn apply_theme(ctx: &egui::Context) {
     v.extreme_bg_color = Color32::from_rgb(0x0B, 0x0F, 0x14);
     v.faint_bg_color = CARD;
     v.window_rounding = Rounding::same(12.0);
-    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.window_stroke = Stroke::new(1.0_f32, BORDER);
     v.selection.bg_fill = ACCENT.gamma_multiply(0.55);
-    v.selection.stroke = Stroke::new(1.0, TEXT);
+    v.selection.stroke = Stroke::new(1.0_f32, TEXT);
     v.hyperlink_color = ACCENT;
     v.override_text_color = Some(TEXT);
     let r = Rounding::same(8.0);
     v.widgets.noninteractive.bg_fill = CARD;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
     v.widgets.noninteractive.rounding = r;
     v.widgets.inactive.bg_fill = CARD_HI;
     v.widgets.inactive.weak_bg_fill = CARD_HI;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
     v.widgets.inactive.rounding = r;
     v.widgets.hovered.bg_fill = Color32::from_rgb(0x2A, 0x35, 0x44);
     v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2A, 0x35, 0x44);
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.7));
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.7));
     v.widgets.hovered.rounding = r;
     v.widgets.active.bg_fill = ACCENT.gamma_multiply(0.6);
     v.widgets.active.weak_bg_fill = ACCENT.gamma_multiply(0.6);
@@ -65,7 +65,13 @@ pub fn apply_theme(ctx: &egui::Context) {
 }
 
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Frame::none().fill(CARD).rounding(Rounding::same(12.0)).stroke(Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::same(16.0)).show(ui, add).inner
+    egui::Frame::none()
+        .fill(CARD)
+        .rounding(Rounding::same(12.0))
+        .stroke(Stroke::new(1.0_f32, BORDER))
+        .inner_margin(egui::Margin::same(16.0))
+        .show(ui, add)
+        .inner
 }
 
 pub fn section_title(ui: &mut Ui, title: &str, subtitle: &str) {
@@ -88,7 +94,7 @@ pub fn chip(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(size.y / 2.0), color.gamma_multiply(0.16));
-    p.rect_stroke(rect, Rounding::same(size.y / 2.0), Stroke::new(1.0, color.gamma_multiply(0.35)));
+    p.rect_stroke(rect, Rounding::same(size.y / 2.0), Stroke::new(1.0_f32, color.gamma_multiply(0.35)));
     p.galley(rect.min + Vec2::new(7.0, 3.0), galley, color);
     resp
 }
@@ -104,7 +110,7 @@ pub fn primary_button(ui: &mut Ui, text: &str, enabled: bool) -> bool {
 pub fn danger_button(ui: &mut Ui, text: &str, enabled: bool) -> bool {
     let b = egui::Button::new(egui::RichText::new(text).color(BAD))
         .fill(BAD.gamma_multiply(0.10))
-        .stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5)))
+        .stroke(Stroke::new(1.0_f32, BAD.gamma_multiply(0.5)))
         .rounding(Rounding::same(8.0))
         .min_size(Vec2::new(0.0, 34.0));
     ui.add_enabled(enabled, b).clicked()
@@ -121,7 +127,7 @@ pub fn action_tile(ui: &mut Ui, size: Vec2, icon: &str, title: &str, desc: &str,
     let hovered = enabled && resp.hovered();
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), if hovered { CARD_HI } else { CARD });
-    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0, if hovered { color.gamma_multiply(0.7) } else { BORDER }));
+    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0_f32, if hovered { color.gamma_multiply(0.7) } else { BORDER }));
     let alpha = if enabled { 1.0 } else { 0.4 };
     let icon_rect = Rect::from_min_size(rect.min + Vec2::new(16.0, 16.0), Vec2::splat(38.0));
     p.rect_filled(icon_rect, Rounding::same(10.0), color.gamma_multiply(0.16 * alpha));
@@ -140,7 +146,7 @@ pub fn stat_tile(ui: &mut Ui, size: Vec2, caption: &str, value: &str, foot: &str
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), CARD);
-    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0, BORDER));
+    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0_f32, BORDER));
     p.text(rect.min + Vec2::new(16.0, 14.0), Align2::LEFT_TOP, caption.to_uppercase(), FontId::proportional(11.0), MUTED);
     let val = p.layout(value.to_string(), FontId::proportional(19.0), TEXT, size.x - 32.0);
     p.galley(rect.min + Vec2::new(16.0, 34.0), val, TEXT);
@@ -162,14 +168,14 @@ pub fn dial(ui: &mut Ui, size: f32, title: &str, value: Option<f64>, unit: &str,
     let (rect, _) = ui.allocate_exact_size(Vec2::new(size, size * 0.92), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), CARD);
-    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0, BORDER));
+    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0_f32, BORDER));
     let c = Pos2::new(rect.center().x, rect.min.y + size * 0.50);
     let r = size * 0.34;
-    p.add(Shape::line(arc_points(c, r, 135.0, 405.0), Stroke::new(10.0, BORDER)));
+    p.add(Shape::line(arc_points(c, r, 135.0, 405.0), Stroke::new(10.0_f32, BORDER)));
     if let Some(v) = value {
         let f = ((v - min) / (max - min)).clamp(0.0, 1.0) as f32;
         if f > 0.002 {
-            p.add(Shape::line(arc_points(c, r, 135.0, 135.0 + 270.0 * f), Stroke::new(10.0, color)));
+            p.add(Shape::line(arc_points(c, r, 135.0, 135.0 + 270.0 * f), Stroke::new(10.0_f32, color)));
         }
         // tick at the end
         let a = (135.0 + 270.0 * f).to_radians();
@@ -200,11 +206,11 @@ pub fn line_chart(ui: &mut Ui, size: Vec2, series: &[Series], span: f64, now: f6
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), CARD);
-    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0, BORDER));
+    p.rect_stroke(rect, Rounding::same(12.0), Stroke::new(1.0_f32, BORDER));
     let plot = Rect::from_min_max(rect.min + Vec2::new(14.0, 34.0), rect.max - Vec2::new(14.0, 26.0));
     for i in 0..=4 {
         let y = plot.min.y + plot.height() * i as f32 / 4.0;
-        p.line_segment([Pos2::new(plot.min.x, y), Pos2::new(plot.max.x, y)], Stroke::new(1.0, BORDER.gamma_multiply(0.6)));
+        p.line_segment([Pos2::new(plot.min.x, y), Pos2::new(plot.max.x, y)], Stroke::new(1.0_f32, BORDER.gamma_multiply(0.6)));
     }
     for s in 0..=6 {
         let x = plot.min.x + plot.width() * s as f32 / 6.0;
@@ -226,7 +232,7 @@ pub fn line_chart(ui: &mut Ui, size: Vec2, series: &[Series], span: f64, now: f6
             })
             .collect();
         if line.len() >= 2 {
-            p.add(Shape::line(line, Stroke::new(2.0, *color)));
+            p.add(Shape::line(line, Stroke::new(2.0_f32, *color)));
         }
     }
     if series.iter().all(|s| s.2.is_empty()) {

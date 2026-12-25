@@ -422,7 +422,7 @@ impl App {
             egui::Frame::none()
                 .fill(CARD)
                 .rounding(egui::Rounding::same(10.0))
-                .stroke(egui::Stroke::new(1.0, BORDER))
+                .stroke(egui::Stroke::new(1.0_f32, BORDER))
                 .inner_margin(egui::Margin::same(12.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -651,7 +651,7 @@ impl App {
                         egui::Frame::none()
                             .fill(CARD)
                             .rounding(egui::Rounding::same(12.0))
-                            .stroke(egui::Stroke::new(1.0, if st.map(|s| s.present).unwrap_or(false) { GOOD.gamma_multiply(0.35) } else { BORDER }))
+                            .stroke(egui::Stroke::new(1.0_f32, if st.map(|s| s.present).unwrap_or(false) { GOOD.gamma_multiply(0.35) } else { BORDER }))
                             .inner_margin(egui::Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_width(cw - 30.0);
@@ -768,7 +768,7 @@ impl App {
             egui::Frame::none()
                 .fill(CARD)
                 .rounding(egui::Rounding::same(10.0))
-                .stroke(egui::Stroke::new(1.0, BORDER))
+                .stroke(egui::Stroke::new(1.0_f32, BORDER))
                 .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -842,7 +842,7 @@ impl App {
                 egui::Frame::none()
                     .fill(CARD)
                     .rounding(egui::Rounding::same(12.0))
-                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .stroke(egui::Stroke::new(1.0_f32, BORDER))
                     .inner_margin(egui::Margin::same(12.0)),
             )
             .show_inside(ui, |ui| {
@@ -1062,7 +1062,7 @@ impl App {
         egui::Frame::none()
             .fill(egui::Color32::from_rgb(0x0B, 0x0F, 0x14))
             .rounding(egui::Rounding::same(10.0))
-            .stroke(egui::Stroke::new(1.0, BORDER))
+            .stroke(egui::Stroke::new(1.0_f32, BORDER))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1110,7 +1110,7 @@ impl App {
         egui::Frame::none()
             .fill(egui::Color32::from_rgb(0x0B, 0x0F, 0x14))
             .rounding(egui::Rounding::same(10.0))
-            .stroke(egui::Stroke::new(1.0, BORDER))
+            .stroke(egui::Stroke::new(1.0_f32, BORDER))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1218,7 +1218,7 @@ impl App {
                 egui::Frame::none()
                     .fill(CARD_HI)
                     .rounding(egui::Rounding::same(10.0))
-                    .stroke(egui::Stroke::new(1.0, c.gamma_multiply(0.6)))
+                    .stroke(egui::Stroke::new(1.0_f32, c.gamma_multiply(0.6)))
                     .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                     .show(ui, |ui| {
                         ui.label(RichText::new(t).color(c));
@@ -1265,7 +1265,7 @@ impl App {
 fn status_dot(ui: &mut egui::Ui, c: Color32) {
     let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
     ui.painter().circle_filled(r.center(), 5.0, c);
-    ui.painter().circle_stroke(r.center(), 6.0, egui::Stroke::new(2.0, c.gamma_multiply(0.3)));
+    ui.painter().circle_stroke(r.center(), 6.0, egui::Stroke::new(2.0_f32, c.gamma_multiply(0.3)));
 }
 
 fn kind_color(k: LogKind) -> Color32 {
@@ -1291,7 +1291,7 @@ fn value_tile(ui: &mut egui::Ui, size: Vec2, name: &str, v: Option<f64>, unit: &
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, egui::Rounding::same(10.0), CARD);
-    p.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0, BORDER));
+    p.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, BORDER));
     p.text(rect.min + Vec2::new(12.0, 10.0), egui::Align2::LEFT_TOP, name, egui::FontId::proportional(11.5), MUTED);
     let txt = v.map(fmt_value).unwrap_or_else(|| "—".into());
     let r = p.text(rect.min + Vec2::new(12.0, 28.0), egui::Align2::LEFT_TOP, txt, egui::FontId::proportional(20.0), TEXT);
@@ -1313,16 +1313,16 @@ impl eframe::App for App {
 
         egui::TopBottomPanel::top("header")
             .exact_height(58.0)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 8.0)).stroke(egui::Stroke::new(1.0, BORDER)))
+            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 8.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
             .show(ctx, |ui| self.header(ui));
         egui::TopBottomPanel::bottom("status")
             .exact_height(30.0)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 4.0)).stroke(egui::Stroke::new(1.0, BORDER)))
+            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 4.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
             .show(ctx, |ui| self.status_bar(ui));
         egui::SidePanel::left("nav")
             .exact_width(214.0)
             .resizable(false)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(12.0, 6.0)).stroke(egui::Stroke::new(1.0, BORDER)))
+            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(12.0, 6.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
             .show(ctx, |ui| self.sidebar(ui));
         egui::CentralPanel::default().frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::same(24.0))).show(ctx, |ui| match self.page {
             Page::Live => self.page_live(ui),
