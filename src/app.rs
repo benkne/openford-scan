@@ -89,8 +89,13 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext, shot: Option<PathBuf>, demo: Option<String>) -> Self {
-        apply_theme(&cc.egui_ctx);
+    pub fn new(cc: &eframe::CreationContext, shot: Option<PathBuf>, demo: Option<String>, theme: Option<String>) -> Self {
+        // Start in the system's theme unless --theme says otherwise.
+        let light = match theme.as_deref() {
+            Some(t) => t.eq_ignore_ascii_case("light"),
+            None => cc.integration_info.system_theme == Some(eframe::Theme::Light),
+        };
+        apply_theme(&cc.egui_ctx, light);
         let (ctx_tx, worker_rx) = channel();
         let (worker_tx, ctx_rx) = channel();
         let ctx = cc.egui_ctx.clone();
@@ -209,7 +214,7 @@ impl App {
                     self.busy = None;
                     if let Some(w) = why {
                         self.last_error = Some(w.clone());
-                        self.toast(w, BAD);
+                        self.toast(w, pal().bad);
                     }
                 }
                 Event::Vehicle(v) => {
@@ -240,9 +245,9 @@ impl App {
                     self.dtcs = d;
                     self.dtcs_read = true;
                     let n = self.dtcs.len();
-                    self.toast(format!("{n} fault codes found"), if n == 0 { GOOD } else { WARN });
+                    self.toast(format!("{n} fault codes found"), if n == 0 { pal().good } else { pal().warn });
                 }
-                Event::Cleared(n) => self.toast(format!("Clear request accepted by {n} modules"), GOOD),
+                Event::Cleared(n) => self.toast(format!("Clear request accepted by {n} modules"), pal().good),
                 Event::Readiness(r) => self.readiness = Some(r),
                 Event::Live(vals, rate) => {
                     let t = self.now();
@@ -321,7 +326,7 @@ impl App {
         match std::fs::write(&path, s) {
             Ok(_) => {
                 self.push_log(LogKind::Good, format!("Saved {} rows to {}", self.rec_rows.len(), path.display()));
-                self.toast("Recording saved to Documents › OpenFord Scan", GOOD);
+                self.toast("Recording saved to Documents › OpenFord Scan", pal().good);
             }
             Err(e) => self.push_log(LogKind::Error, format!("Could not save recording: {e}")),
         }
@@ -331,7 +336,7 @@ impl App {
         let s: String = self.log.iter().map(|l| format!("{:>9.3}  {:?}  {}\n", l.t, l.kind, l.text)).collect();
         let path = Self::output_dir().join(format!("session-log-{}.txt", Self::stamp()));
         match std::fs::write(&path, s) {
-            Ok(_) => self.toast("Log saved to Documents › OpenFord Scan", GOOD),
+            Ok(_) => self.toast("Log saved to Documents › OpenFord Scan", pal().good),
             Err(e) => self.push_log(LogKind::Error, format!("Could not save log: {e}")),
         }
     }
@@ -341,30 +346,32 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             ui.add_space(4.0);
-            logo(ui, 30.0);
+            logo(ui, 40.0);
             ui.add_space(4.0);
             ui.vertical(|ui| {
-                ui.add_space(2.0);
-                ui.label(RichText::new("OpenFord Scan").size(17.0).strong());
-                ui.label(RichText::new("Open-source diagnostics for ELM327 / STN adapters").size(11.5).color(MUTED));
+                ui.add_space(3.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.label(RichText::new("OpenFord Scan").font(display(20.0)));
+                ui.label(RichText::new("Open-source diagnostics for ELM327 / STN adapters").size(13.0).color(pal().muted));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
+                theme_switch(ui);
                 if let Some(a) = self.adapter.clone() {
                     if danger_button(ui, "Disconnect", true) {
                         self.send(Cmd::Disconnect);
                     }
-                    chip(ui, &format!("{}  ·  {}  ·  {}", a.port, a.version, a.voltage), GOOD);
-                    status_dot(ui, GOOD);
+                    chip(ui, &format!("{}  ·  {}  ·  {}", a.port, a.version, a.voltage), pal().good);
+                    status_dot(ui, pal().good);
                 } else if self.connecting {
-                    chip(ui, "Connecting…", WARN);
+                    chip(ui, "Connecting…", pal().warn);
                     ui.add(egui::Spinner::new().size(16.0));
                 } else {
                     if primary_button(ui, "Connect", true) {
                         self.connect_clicked();
                     }
-                    chip(ui, "Not connected", MUTED);
-                    status_dot(ui, MUTED);
+                    chip(ui, "Not connected", pal().muted);
+                    status_dot(ui, pal().muted);
                 }
             });
         });
@@ -377,30 +384,36 @@ impl App {
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), egui::Sense::click());
             let p = ui.painter();
             if selected {
-                p.rect_filled(rect, egui::Rounding::same(8.0), ACCENT.gamma_multiply(0.16));
-                p.rect_filled(egui::Rect::from_min_size(rect.min + Vec2::new(0.0, 8.0), Vec2::new(3.0, 22.0)), egui::Rounding::same(2.0), ACCENT);
+                p.rect_filled(rect, egui::Rounding::same(8.0), pal().accent.gamma_multiply(0.16));
+                p.rect_filled(egui::Rect::from_min_size(rect.min + Vec2::new(0.0, 8.0), Vec2::new(3.0, 22.0)), egui::Rounding::same(2.0), pal().accent);
             } else if resp.hovered() {
-                p.rect_filled(rect, egui::Rounding::same(8.0), CARD);
+                p.rect_filled(rect, egui::Rounding::same(8.0), pal().card);
             }
-            let col = if selected { TEXT } else { MUTED };
+            let col = if selected { pal().text } else { pal().muted };
             p.text(
                 rect.min + Vec2::new(24.0, 19.0),
                 egui::Align2::CENTER_CENTER,
                 *icon,
                 egui::FontId::proportional(16.0),
-                if selected { ACCENT } else { MUTED },
+                if selected { pal().accent } else { pal().muted },
             );
-            p.text(rect.min + Vec2::new(44.0, 19.0), egui::Align2::LEFT_CENTER, *label, egui::FontId::proportional(14.0), col);
+            p.text(
+                rect.min + Vec2::new(44.0, 19.0),
+                egui::Align2::LEFT_CENTER,
+                *label,
+                if selected { strong(15.0) } else { egui::FontId::proportional(15.0) },
+                col,
+            );
             // little count badges
             let badge = match page {
-                Page::Codes if self.dtcs_read => Some((self.dtcs.len().to_string(), if self.dtcs.is_empty() { GOOD } else { WARN })),
-                Page::Modules if !self.modules.is_empty() => Some((self.modules.iter().filter(|m| m.present).count().to_string(), ACCENT)),
-                Page::Live if self.live_on => Some(("LIVE".into(), GOOD)),
+                Page::Codes if self.dtcs_read => Some((self.dtcs.len().to_string(), if self.dtcs.is_empty() { pal().good } else { pal().warn })),
+                Page::Modules if !self.modules.is_empty() => Some((self.modules.iter().filter(|m| m.present).count().to_string(), pal().accent)),
+                Page::Live if self.live_on => Some(("Live".into(), pal().good)),
                 _ => None,
             };
             if let Some((t, c)) = badge {
                 let pos = egui::pos2(rect.max.x - 12.0, rect.center().y);
-                let g = p.layout_no_wrap(t, egui::FontId::proportional(11.0), c);
+                let g = p.layout_no_wrap(t, egui::FontId::proportional(12.5), c);
                 let r = egui::Rect::from_center_size(pos - Vec2::new(g.size().x / 2.0, 0.0), g.size() + Vec2::new(12.0, 4.0));
                 p.rect_filled(r, egui::Rounding::same(9.0), c.gamma_multiply(0.18));
                 p.galley(r.min + Vec2::new(6.0, 2.0), g, c);
@@ -420,23 +433,23 @@ impl App {
         }
         {
             egui::Frame::none()
-                .fill(CARD)
+                .fill(pal().card)
                 .rounding(egui::Rounding::same(10.0))
-                .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                .stroke(egui::Stroke::new(1.0_f32, pal().border))
                 .inner_margin(egui::Margin::same(12.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 4.0;
                     {
-                        ui.label(RichText::new("VEHICLE").size(10.5).color(MUTED));
+                        ui.label(RichText::new("Vehicle").size(12.5).color(pal().muted));
                         match &self.vehicle {
                             Some(v) => {
-                                ui.label(RichText::new(format!("{} {}", v.model_year.map(|y| y.to_string()).unwrap_or_default(), v.maker)).strong());
-                                ui.label(RichText::new(&v.vin).monospace().size(11.5).color(MUTED));
+                                ui.label(RichText::new(format!("{} {}", v.model_year.map(|y| y.to_string()).unwrap_or_default(), v.maker)).font(strong(15.0)));
+                                ui.label(RichText::new(&v.vin).monospace().size(11.5).color(pal().muted));
                             }
                             None => {
-                                ui.label(RichText::new("No vehicle").strong());
-                                ui.label(RichText::new("Connect to identify it").size(11.5).color(MUTED));
+                                ui.label(RichText::new("No vehicle").font(strong(15.0)));
+                                ui.label(RichText::new("Connect to identify it").size(13.0).color(pal().muted));
                             }
                         }
                     }
@@ -448,24 +461,24 @@ impl App {
         ui.horizontal_centered(|ui| {
             if let Some(b) = &self.busy {
                 ui.add(egui::Spinner::new().size(14.0));
-                ui.label(RichText::new(b).size(12.5));
+                ui.label(RichText::new(b).size(13.5));
                 if self.progress > 0.0 && self.progress < 1.0 {
                     ui.add(egui::ProgressBar::new(self.progress).desired_width(160.0).desired_height(8.0));
                 }
             } else {
                 let last = self.log.iter().rev().find(|l| !matches!(l.kind, LogKind::Tx | LogKind::Rx));
                 if let Some(l) = last {
-                    ui.label(RichText::new(&l.text).size(12.5).color(kind_color(l.kind)));
+                    ui.label(RichText::new(&l.text).size(13.5).color(kind_color(l.kind)));
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(if self.settings.imperial { "Imperial units" } else { "Metric units" }).size(12.0).color(MUTED));
+                ui.label(RichText::new(if self.settings.imperial { "Imperial units" } else { "Metric units" }).size(13.0).color(pal().muted));
                 if let Some(a) = &self.adapter {
-                    ui.label(RichText::new(&a.protocol).size(12.0).color(MUTED));
-                    ui.label(RichText::new(format!("Ping {:.0} ms · {}", a.ping_ms, a.rating)).size(12.0).color(rating_color(&a.rating)));
+                    ui.label(RichText::new(&a.protocol).size(13.0).color(pal().muted));
+                    ui.label(RichText::new(format!("Ping {:.0} ms · {}", a.ping_ms, a.rating)).size(13.0).color(rating_color(&a.rating)));
                 }
                 if self.live_on {
-                    ui.label(RichText::new(format!("{:.1} samples/s", self.live_rate)).size(12.0).color(GOOD));
+                    ui.label(RichText::new(format!("{:.1} samples/s", self.live_rate)).size(13.0).color(pal().good));
                 }
             });
         });
@@ -483,7 +496,7 @@ impl App {
             ui.set_width(ui.available_width());
             card_title(ui, "Adapter");
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Port").color(MUTED));
+                ui.label(RichText::new("Port").color(pal().muted));
                 let sel = match &self.port {
                     PortChoice::Practice => "🚗  Practice car (no vehicle needed)".to_string(),
                     PortChoice::Serial(p) => self.ports.iter().find(|x| &x.0 == p).map(|x| x.1.clone()).unwrap_or_else(|| p.clone()),
@@ -496,16 +509,16 @@ impl App {
                             ui.selectable_value(&mut self.port, PortChoice::Serial(name.clone()), label);
                         }
                         if self.ports.is_empty() {
-                            ui.label(RichText::new("No COM ports found — is the adapter plugged in / paired?").color(MUTED));
+                            ui.label(RichText::new("No COM ports found — is the adapter plugged in / paired?").color(pal().muted));
                         }
                     });
                     if ghost_button(ui, "⟳ Refresh", enabled) {
                         self.refresh_ports();
                         let n = self.ports.len();
-                        self.toast(format!("{n} COM ports found"), ACCENT);
+                        self.toast(format!("{n} COM ports found"), pal().accent);
                     }
                     ui.add_space(12.0);
-                    ui.label(RichText::new("Speed").color(MUTED));
+                    ui.label(RichText::new("Speed").color(pal().muted));
                     egui::ComboBox::from_id_source("baud").selected_text(format!("{} baud", self.baud)).width(130.0).show_ui(ui, |ui| {
                         for b in BAUDS {
                             ui.selectable_value(&mut self.baud, *b, format!("{b} baud"));
@@ -525,10 +538,10 @@ impl App {
                 });
             });
             ui.add_space(2.0);
-            ui.label(RichText::new("Most USB ELM327 adapters use 38400 baud; OBDLink / vLinker / STN-based adapters work at 115200 and above. The adapter's own speed to the car is set automatically.").size(12.0).color(MUTED));
+            ui.label(RichText::new("Most USB ELM327 adapters use 38400 baud; OBDLink / vLinker / STN-based adapters work at 115200 and above. The adapter's own speed to the car is set automatically.").size(13.0).color(pal().muted));
             if let Some(e) = &self.last_error {
                 ui.add_space(4.0);
-                ui.label(RichText::new(format!("⚠ {e}")).color(BAD));
+                ui.label(RichText::new(format!("⚠ {e}")).color(pal().bad));
             }
         });
         ui.add_space(12.0);
@@ -540,24 +553,24 @@ impl App {
             let sz = Vec2::new(tile_w, 96.0);
             match &self.adapter {
                 Some(a) => {
-                    stat_tile(ui, sz, "Adapter", &a.version, &a.chip, MUTED);
+                    stat_tile(ui, sz, "Adapter", &a.version, &a.chip, pal().muted);
                     stat_tile(ui, sz, "Response time", &format!("{:.0} ms", a.ping_ms), &a.rating, rating_color(&a.rating));
                     let volts: f64 = a.voltage.trim_end_matches(['V', 'v']).parse().unwrap_or(0.0);
                     let (vf, vc) = if volts >= 12.2 {
-                        ("Battery OK", GOOD)
+                        ("Battery OK", pal().good)
                     } else if volts >= 11.8 {
-                        ("Battery low", WARN)
+                        ("Battery low", pal().warn)
                     } else {
-                        ("Check battery", BAD)
+                        ("Check battery", pal().bad)
                     };
                     stat_tile(ui, sz, "Battery voltage", &a.voltage, vf, vc);
-                    stat_tile(ui, sz, "Protocol", &a.protocol, &format!("{} baud to adapter", a.baud), MUTED);
+                    stat_tile(ui, sz, "Protocol", &a.protocol, &format!("{} baud to adapter", a.baud), pal().muted);
                 }
                 None => {
-                    stat_tile(ui, sz, "Adapter", "—", "Not connected", MUTED);
-                    stat_tile(ui, sz, "Response time", "—", "Measured on connect", MUTED);
-                    stat_tile(ui, sz, "Battery voltage", "—", "Read from the OBD port", MUTED);
-                    stat_tile(ui, sz, "Protocol", "—", "HS-CAN 500k tried first", MUTED);
+                    stat_tile(ui, sz, "Adapter", "—", "Not connected", pal().muted);
+                    stat_tile(ui, sz, "Response time", "—", "Measured on connect", pal().muted);
+                    stat_tile(ui, sz, "Battery voltage", "—", "Read from the OBD port", pal().muted);
+                    stat_tile(ui, sz, "Protocol", "—", "HS-CAN 500k tried first", pal().muted);
                 }
             }
         });
@@ -569,19 +582,19 @@ impl App {
             match &self.vehicle {
                 Some(v) => {
                     egui::Grid::new("veh").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-                        ui.label(RichText::new("VIN").color(MUTED));
+                        ui.label(RichText::new("VIN").color(pal().muted));
                         ui.label(RichText::new(&v.vin).monospace().size(15.0));
                         ui.end_row();
-                        ui.label(RichText::new("Make").color(MUTED));
+                        ui.label(RichText::new("Make").color(pal().muted));
                         ui.label(&v.maker);
                         ui.end_row();
-                        ui.label(RichText::new("Model year").color(MUTED));
+                        ui.label(RichText::new("Model year").color(pal().muted));
                         ui.label(v.model_year.map(|y| y.to_string()).unwrap_or_else(|| "unknown".into()));
                         ui.end_row();
-                        ui.label(RichText::new("Live values offered").color(MUTED));
+                        ui.label(RichText::new("Live values offered").color(pal().muted));
                         ui.label(format!("{} standard values", v.supported_pids.len()));
                         ui.end_row();
-                        ui.label(RichText::new("Modules found").color(MUTED));
+                        ui.label(RichText::new("Modules found").color(pal().muted));
                         ui.label(if self.modules.is_empty() {
                             "not scanned yet".to_string()
                         } else {
@@ -591,34 +604,34 @@ impl App {
                     });
                 }
                 None => {
-                    ui.label(RichText::new("The vehicle identification number and model year appear here after connecting.").color(MUTED));
+                    ui.label(RichText::new("The vehicle identification number and model year appear here after connecting.").color(pal().muted));
                 }
             }
         });
         ui.add_space(12.0);
 
-        ui.label(RichText::new("What would you like to do?").size(15.5).strong());
+        ui.label(RichText::new("What would you like to do?").font(strong(16.0)));
         ui.add_space(4.0);
         let on = self.connected();
         let tw = ((w - 3.0 * 12.0) / 4.0).max(170.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
             let sz = Vec2::new(tw, 136.0);
-            if action_tile(ui, sz, "🗄", "Scan modules", "Find every control unit in the car and its part numbers.", ACCENT, on) {
+            if action_tile(ui, sz, "🗄", "Scan modules", "Find every control unit in the car and its part numbers.", pal().accent, on) {
                 self.page = Page::Modules;
                 let ms = self.settings.ms_can;
                 self.send(Cmd::ScanModules { ms_can: ms });
             }
-            if action_tile(ui, sz, "⚠", "Read fault codes", "Read stored, pending and module codes from all modules.", WARN, on) {
+            if action_tile(ui, sz, "⚠", "Read fault codes", "Read stored, pending and module codes from all modules.", pal().warn, on) {
                 self.page = Page::Codes;
                 let ms = self.settings.ms_can;
                 self.send(Cmd::ReadDtcs { ms_can: ms });
             }
-            if action_tile(ui, sz, "📈", "Live data", "Watch engine speed, temperatures, trims and more as dials and charts.", GOOD, on) {
+            if action_tile(ui, sz, "📈", "Live data", "Watch engine speed, temperatures, trims and more as dials and charts.", pal().good, on) {
                 self.page = Page::Live;
                 self.start_live();
             }
-            if action_tile(ui, sz, "✔", "Readiness", "Check the emission self-tests before an inspection.", PURPLE, on) {
+            if action_tile(ui, sz, "✔", "Readiness", "Check the emission self-tests before an inspection.", pal().purple, on) {
                 self.page = Page::Tests;
                 self.send(Cmd::ReadReadiness);
             }
@@ -641,7 +654,7 @@ impl App {
         let cw = (ui.available_width() - 12.0 * (cols as f32 - 1.0)) / cols as f32;
         let list: Vec<usize> = (0..obd::MODULES.len()).collect();
         for row in list.chunks(cols) {
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 for &i in row {
                     let m = &obd::MODULES[i];
@@ -649,43 +662,51 @@ impl App {
                     let codes = self.dtcs.iter().filter(|d| d.module == m.name).count();
                     ui.allocate_ui_with_layout(Vec2::new(cw, 150.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         egui::Frame::none()
-                            .fill(CARD)
+                            .fill(pal().card)
                             .rounding(egui::Rounding::same(12.0))
-                            .stroke(egui::Stroke::new(1.0_f32, if st.map(|s| s.present).unwrap_or(false) { GOOD.gamma_multiply(0.35) } else { BORDER }))
+                            .stroke(egui::Stroke::new(
+                                1.0_f32,
+                                if st.map(|s| s.present).unwrap_or(false) { pal().good.gamma_multiply(0.35) } else { pal().border },
+                            ))
                             .inner_margin(egui::Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_width(cw - 30.0);
                                 ui.set_min_height(112.0);
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(m.name).size(18.0).strong());
+                                    ui.label(RichText::new(m.name).font(strong(18.5)));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match st {
                                         Some(s) if s.present => {
-                                            chip(ui, "Found", GOOD);
+                                            chip(ui, "Found", pal().good);
                                         }
                                         Some(_) => {
-                                            chip(ui, "No answer", MUTED);
+                                            chip(ui, "No answer", pal().muted);
                                         }
                                         None if !self.settings.ms_can && m.bus == Bus::Ms => {
-                                            chip(ui, "MS-CAN off", MUTED);
+                                            chip(ui, "MS-CAN off", pal().muted);
                                         }
                                         None => {
-                                            chip(ui, "Not scanned", MUTED);
+                                            chip(ui, "Not scanned", pal().muted);
                                         }
                                     });
                                 });
-                                ui.label(RichText::new(m.desc).color(MUTED));
+                                ui.label(RichText::new(m.desc).color(pal().muted));
                                 ui.horizontal(|ui| {
-                                    chip(ui, m.bus.label(), if m.bus == Bus::Hs { ACCENT } else { TEAL });
-                                    chip(ui, &format!("ID {:03X} / {:03X}", m.tx, m.rx()), MUTED);
+                                    chip(ui, m.bus.label(), if m.bus == Bus::Hs { pal().accent } else { pal().teal });
+                                    chip(ui, &format!("ID {:03X} / {:03X}", m.tx, m.rx()), pal().muted);
                                     if codes > 0 {
-                                        chip(ui, &format!("{codes} codes"), WARN);
+                                        chip(ui, &format!("{codes} codes"), pal().warn);
                                     }
                                 });
                                 if let Some(s) = st.filter(|s| s.present) {
                                     ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.label(RichText::new(format!("Part      {}", s.part.clone().unwrap_or("—".into()))).size(11.5).monospace().color(MUTED));
                                     ui.label(
-                                        RichText::new(format!("Software  {}", s.software.clone().unwrap_or("—".into()))).size(11.5).monospace().color(MUTED),
+                                        RichText::new(format!("Part      {}", s.part.clone().unwrap_or("—".into()))).size(11.5).monospace().color(pal().muted),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!("Software  {}", s.software.clone().unwrap_or("—".into())))
+                                            .size(11.5)
+                                            .monospace()
+                                            .color(pal().muted),
                                     );
                                 }
                             });
@@ -718,14 +739,14 @@ impl App {
         ui.add_space(6.0);
         if self.dtcs_read {
             ui.horizontal_wrapped(|ui| {
-                chip(ui, &format!("{} total", self.dtcs.len()), if self.dtcs.is_empty() { GOOD } else { WARN });
+                chip(ui, &format!("{} total", self.dtcs.len()), if self.dtcs.is_empty() { pal().good } else { pal().warn });
                 let mut mods: Vec<&str> = self.dtcs.iter().map(|d| d.module.as_str()).collect();
                 mods.dedup();
                 mods.sort();
                 mods.dedup();
                 for m in mods {
                     let n = self.dtcs.iter().filter(|d| d.module == m).count();
-                    chip(ui, &format!("{m}: {n}"), MUTED);
+                    chip(ui, &format!("{m}: {n}"), pal().muted);
                 }
             });
             ui.add_space(6.0);
@@ -733,14 +754,14 @@ impl App {
         if !self.dtcs_read {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("No codes read yet").size(16.0).strong());
+                ui.label(RichText::new("No codes read yet").font(strong(16.5)));
                 ui.label(
                     RichText::new(if on {
                         "Press “Read codes” to ask every module for its fault codes."
                     } else {
                         "Connect to an adapter first (Connection page)."
                     })
-                    .color(MUTED),
+                    .color(pal().muted),
                 );
             });
             return;
@@ -748,8 +769,8 @@ impl App {
         if self.dtcs.is_empty() {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("✔  No fault codes").size(16.0).strong().color(GOOD));
-                ui.label(RichText::new("None of the modules reported a fault.").color(MUTED));
+                ui.label(RichText::new("✔  No fault codes").font(strong(16.5)).color(pal().good));
+                ui.label(RichText::new("None of the modules reported a fault.").color(pal().muted));
             });
             return;
         }
@@ -760,15 +781,15 @@ impl App {
                 continue;
             }
             let color = match d.code.chars().next() {
-                Some('P') => WARN,
-                Some('C') => PURPLE,
-                Some('B') => TEAL,
-                _ => ACCENT,
+                Some('P') => pal().warn,
+                Some('C') => pal().purple,
+                Some('B') => pal().teal,
+                _ => pal().accent,
             };
             egui::Frame::none()
-                .fill(CARD)
+                .fill(pal().card)
                 .rounding(egui::Rounding::same(10.0))
-                .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                .stroke(egui::Stroke::new(1.0_f32, pal().border))
                 .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -778,24 +799,24 @@ impl App {
                         ui.add_space(4.0);
                         ui.vertical(|ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(&d.code).monospace().size(16.0).strong().color(color));
+                                ui.label(RichText::new(&d.code).monospace().size(15.0).color(color));
                                 ui.label(RichText::new(desc).size(14.0));
                             });
                             ui.horizontal_wrapped(|ui| {
-                                chip(ui, &d.module, ACCENT);
+                                chip(ui, &d.module, pal().accent);
                                 let (k, kc) = match d.kind {
-                                    DtcKind::Stored => ("Stored", WARN),
-                                    DtcKind::Pending => ("Pending", MUTED),
-                                    DtcKind::Permanent => ("Permanent", BAD),
-                                    DtcKind::Module => ("Module", MUTED),
+                                    DtcKind::Stored => ("Stored", pal().warn),
+                                    DtcKind::Pending => ("Pending", pal().muted),
+                                    DtcKind::Permanent => ("Permanent", pal().bad),
+                                    DtcKind::Module => ("Module", pal().muted),
                                 };
                                 chip(ui, k, kc);
                                 if d.kind == DtcKind::Module {
                                     for flag in obd::status_flags(d.status) {
-                                        let c = if flag == "Warning lamp on" || flag == "Failed now" { BAD } else { MUTED };
+                                        let c = if flag == "Warning lamp on" || flag == "Failed now" { pal().bad } else { pal().muted };
                                         chip(ui, flag, c);
                                     }
-                                    ui.label(RichText::new(format!("status 0x{:02X}", d.status)).size(11.0).color(MUTED));
+                                    ui.label(RichText::new(format!("status 0x{:02X}", d.status)).size(12.5).color(pal().muted));
                                 }
                             });
                         });
@@ -821,7 +842,7 @@ impl App {
                     self.save_csv();
                 }
                 let rec_label = if self.recording { "⏺ Recording…" } else { "⏺ Record" };
-                let b = egui::Button::new(RichText::new(rec_label).color(if self.recording { BAD } else { TEXT }))
+                let b = egui::Button::new(RichText::new(rec_label).color(if self.recording { pal().bad } else { pal().text }))
                     .rounding(egui::Rounding::same(8.0))
                     .min_size(Vec2::new(0.0, 34.0));
                 if ui.add(b).clicked() {
@@ -840,15 +861,15 @@ impl App {
             .exact_width(270.0)
             .frame(
                 egui::Frame::none()
-                    .fill(CARD)
+                    .fill(pal().card)
                     .rounding(egui::Rounding::same(12.0))
-                    .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                    .stroke(egui::Stroke::new(1.0_f32, pal().border))
                     .inner_margin(egui::Margin::same(12.0)),
             )
             .show_inside(ui, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.pid_search).hint_text("🔍 Search values").desired_width(f32::INFINITY));
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} selected", self.live_sel.len())).size(12.0).color(MUTED));
+                    ui.label(RichText::new(format!("{} selected", self.live_sel.len())).size(13.0).color(pal().muted));
                     if ui.small_button("Clear").clicked() {
                         self.live_sel.clear();
                         changed = true;
@@ -873,10 +894,12 @@ impl App {
                             }
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
-                                ui.label(RichText::new(d.name).color(if offered { TEXT } else { MUTED }));
+                                ui.label(RichText::new(d.name).color(if offered { pal().text } else { pal().muted }));
                                 let (_, unit) = obd::display_value(d, 0.0, imperial);
                                 ui.label(
-                                    RichText::new(format!("{}  ·  {}{}", d.short, unit, if offered { "" } else { "  ·  not offered" })).size(11.0).color(MUTED),
+                                    RichText::new(format!("{}  ·  {}{}", d.short, unit, if offered { "" } else { "  ·  not offered" }))
+                                        .size(12.5)
+                                        .color(pal().muted),
                                 );
                             });
                         });
@@ -903,7 +926,7 @@ impl App {
                                 let v = self.live_vals.get(pid).map(|v| obd::display_value(d, *v, imperial).0);
                                 let (_, unit) = obd::display_value(d, 0.0, imperial);
                                 let (lo, hi) = obd::display_range(d, imperial);
-                                dial(ui, dial_size, d.name, v, unit, lo, hi, SERIES[i]);
+                                dial(ui, dial_size, d.name, v, unit, lo, hi, pal().series()[i]);
                             }
                         }
                         // value tiles next to the dials
@@ -937,13 +960,13 @@ impl App {
                             let (lo, hi) = obd::display_range(d, imperial);
                             let pts =
                                 self.history.get(pid).map(|h| h.iter().map(|(t, v)| (*t, obd::display_value(d, *v, imperial).0)).collect()).unwrap_or_default();
-                            Some((format!("{} ({:.0}–{:.0})", d.short, lo, hi), SERIES[i], pts, lo, hi))
+                            Some((format!("{} ({:.0}–{:.0})", d.short, lo, hi), pal().series()[i], pts, lo, hi))
                         })
                         .collect();
                     line_chart(ui, Vec2::new(w, 260.0), &series, 30.0, now);
                     if !on {
                         ui.add_space(8.0);
-                        ui.label(RichText::new("Connect first — the practice car works too.").color(MUTED));
+                        ui.label(RichText::new("Connect first — the practice car works too.").color(pal().muted));
                     }
                 });
             });
@@ -964,8 +987,8 @@ impl App {
         let Some(r) = self.readiness.as_ref().and_then(|b| obd::decode_readiness(b)) else {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Not read yet").size(16.0).strong());
-                ui.label(RichText::new("Connect and press “Read monitors”.").color(MUTED));
+                ui.label(RichText::new("Not read yet").font(strong(16.5)));
+                ui.label(RichText::new("Connect and press “Read monitors”.").color(pal().muted));
             });
             return;
         };
@@ -979,9 +1002,9 @@ impl App {
                 "Check engine lamp",
                 if r.mil_on { "ON" } else { "Off" },
                 if r.mil_on { "The car is asking for attention" } else { "No request" },
-                if r.mil_on { BAD } else { GOOD },
+                if r.mil_on { pal().bad } else { pal().good },
             );
-            stat_tile(ui, sz, "Emission codes", &r.dtc_count.to_string(), "Confirmed OBD-II codes", if r.dtc_count > 0 { WARN } else { GOOD });
+            stat_tile(ui, sz, "Emission codes", &r.dtc_count.to_string(), "Confirmed OBD-II codes", if r.dtc_count > 0 { pal().warn } else { pal().good });
             let sup: Vec<_> = r.monitors.iter().filter(|m| m.supported).collect();
             let done = sup.iter().filter(|m| m.complete).count();
             stat_tile(
@@ -990,7 +1013,7 @@ impl App {
                 "Monitors complete",
                 &format!("{done} / {}", sup.len()),
                 if r.compression { "Diesel engine" } else { "Petrol engine" },
-                if done == sup.len() { GOOD } else { WARN },
+                if done == sup.len() { pal().good } else { pal().warn },
             );
         });
         ui.add_space(12.0);
@@ -1000,11 +1023,11 @@ impl App {
                 for m in &r.monitors {
                     ui.label(m.name);
                     if !m.supported {
-                        chip(ui, "Not supported", MUTED);
+                        chip(ui, "Not supported", pal().muted);
                     } else if m.complete {
-                        chip(ui, "Complete", GOOD);
+                        chip(ui, "Complete", pal().good);
                     } else {
-                        chip(ui, "Incomplete", WARN);
+                        chip(ui, "Incomplete", pal().warn);
                     }
                     ui.end_row();
                 }
@@ -1029,19 +1052,19 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
             for (icon, title, desc) in ITEMS {
-                action_tile(ui, Vec2::new(tw, 136.0), icon, title, desc, MUTED, false);
+                action_tile(ui, Vec2::new(tw, 136.0), icon, title, desc, pal().muted, false);
             }
         });
         ui.add_space(12.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                chip(ui, "Planned", WARN);
+                chip(ui, "Planned", pal().warn);
                 ui.label(
                     RichText::new(
                         "These need a vehicle-specific database and security access for each module. Until then, use Fault codes, Live data and Readiness.",
                     )
-                    .color(MUTED),
+                    .color(pal().muted),
                 );
             });
         });
@@ -1058,20 +1081,20 @@ impl App {
             }
         });
         ui.add_space(6.0);
-        let h = (ui.available_height() - 60.0).max(160.0);
+        let h = (ui.available_height() - 84.0).max(160.0);
         egui::Frame::none()
-            .fill(egui::Color32::from_rgb(0x0B, 0x0F, 0x14))
+            .fill(pal().well)
             .rounding(egui::Rounding::same(10.0))
-            .stroke(egui::Stroke::new(1.0_f32, BORDER))
+            .stroke(egui::Stroke::new(1.0_f32, pal().border))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical().id_source("term").max_height(h).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                     if self.term.is_empty() {
-                        ui.label(RichText::new("> waiting for a command").monospace().color(MUTED));
+                        ui.label(RichText::new("> waiting for a command").monospace().color(pal().muted));
                     }
                     for (c, r) in &self.term {
-                        ui.label(RichText::new(format!("> {c}")).monospace().color(ACCENT));
+                        ui.label(RichText::new(format!("> {c}")).monospace().color(pal().accent));
                         ui.label(RichText::new(r.replace('\r', "\n")).monospace());
                     }
                 });
@@ -1108,9 +1131,9 @@ impl App {
             });
         });
         egui::Frame::none()
-            .fill(egui::Color32::from_rgb(0x0B, 0x0F, 0x14))
+            .fill(pal().well)
             .rounding(egui::Rounding::same(10.0))
-            .stroke(egui::Stroke::new(1.0_f32, BORDER))
+            .stroke(egui::Stroke::new(1.0_f32, pal().border))
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1128,7 +1151,7 @@ impl App {
                             LogKind::Info => "•",
                         };
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{:>8.2}s", l.t)).monospace().size(12.0).color(MUTED));
+                            ui.label(RichText::new(format!("{:>8.2}s", l.t)).monospace().size(12.0).color(pal().muted));
                             ui.label(RichText::new(format!("{prefix} {}", l.text)).monospace().size(12.5).color(kind_color(l.kind)));
                         });
                     }
@@ -1151,7 +1174,7 @@ impl App {
             ui.set_width(ui.available_width());
             card_title(ui, "Connection");
             ui.checkbox(&mut self.settings.ms_can, "Scan MS-CAN modules (climate, doors, audio, parking aid…)");
-            ui.label(RichText::new("Needs an adapter that can reach the medium-speed network — for example one with an HS/MS switch set to automatic, or an STN-based adapter. Plain ELM327 clones only see HS-CAN; those modules will show “No answer”.").size(12.0).color(MUTED));
+            ui.label(RichText::new("Needs an adapter that can reach the medium-speed network — for example one with an HS/MS switch set to automatic, or an STN-based adapter. Plain ELM327 clones only see HS-CAN; those modules will show “No answer”.").size(13.0).color(pal().muted));
             ui.add_space(6.0);
             ui.checkbox(&mut self.settings.auto_scan, "Scan modules automatically after connecting");
             ui.horizontal(|ui| {
@@ -1169,7 +1192,9 @@ impl App {
             card_title(ui, "Safety");
             ui.checkbox(&mut self.settings.confirm_clear, "Ask before clearing fault codes");
             ui.label(
-                RichText::new("Clearing codes also resets the readiness monitors; the car needs a drive cycle before an inspection.").size(12.0).color(MUTED),
+                RichText::new("Clearing codes also resets the readiness monitors; the car needs a drive cycle before an inspection.")
+                    .size(13.0)
+                    .color(pal().muted),
             );
         });
         ui.add_space(10.0);
@@ -1177,7 +1202,7 @@ impl App {
             ui.set_width(ui.available_width());
             card_title(ui, "About");
             ui.label("OpenFord Scan 0.1 — open-source (MIT / Apache-2.0), written in Rust.");
-            ui.label(RichText::new("Reads and clears fault codes and shows live data using the public OBD-II and UDS standards. Recordings and logs are saved to Documents › OpenFord Scan.").size(12.0).color(MUTED));
+            ui.label(RichText::new("Reads and clears fault codes and shows live data using the public OBD-II and UDS standards. Recordings and logs are saved to Documents › OpenFord Scan.").size(13.0).color(pal().muted));
         });
     }
 
@@ -1190,7 +1215,7 @@ impl App {
             ui.set_width(380.0);
             ui.label("This erases the stored codes in every found module and the OBD-II memory. The check-engine lamp turns off and the readiness monitors restart.");
             ui.add_space(4.0);
-            ui.label(RichText::new("Do it with the ignition on and the engine off.").color(WARN));
+            ui.label(RichText::new("Do it with the ignition on and the engine off.").color(pal().warn));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if danger_button(ui, "Clear codes", true) {
@@ -1216,12 +1241,12 @@ impl App {
             }
             egui::Area::new(egui::Id::new("toast")).anchor(egui::Align2::RIGHT_BOTTOM, [-20.0, -44.0]).show(ctx, |ui| {
                 egui::Frame::none()
-                    .fill(CARD_HI)
+                    .fill(pal().card_hi)
                     .rounding(egui::Rounding::same(10.0))
                     .stroke(egui::Stroke::new(1.0_f32, c.gamma_multiply(0.6)))
                     .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                     .show(ui, |ui| {
-                        ui.label(RichText::new(t).color(c));
+                        ui.add(egui::Label::new(RichText::new(t).color(c)).wrap(false));
                     });
             });
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
@@ -1270,37 +1295,37 @@ fn status_dot(ui: &mut egui::Ui, c: Color32) {
 
 fn kind_color(k: LogKind) -> Color32 {
     match k {
-        LogKind::Tx => ACCENT,
-        LogKind::Rx => MUTED,
-        LogKind::Info => TEXT,
-        LogKind::Good => GOOD,
-        LogKind::Warn => WARN,
-        LogKind::Error => BAD,
+        LogKind::Tx => pal().accent,
+        LogKind::Rx => pal().muted,
+        LogKind::Info => pal().text,
+        LogKind::Good => pal().good,
+        LogKind::Warn => pal().warn,
+        LogKind::Error => pal().bad,
     }
 }
 
 fn rating_color(r: &str) -> Color32 {
     match r {
-        "Excellent" | "Good" => GOOD,
-        "Average" => WARN,
-        _ => BAD,
+        "Excellent" | "Good" => pal().good,
+        "Average" => pal().warn,
+        _ => pal().bad,
     }
 }
 
 fn value_tile(ui: &mut egui::Ui, size: Vec2, name: &str, v: Option<f64>, unit: &str, lo: f64, hi: f64) {
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, egui::Rounding::same(10.0), CARD);
-    p.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, BORDER));
-    p.text(rect.min + Vec2::new(12.0, 10.0), egui::Align2::LEFT_TOP, name, egui::FontId::proportional(11.5), MUTED);
+    p.rect_filled(rect, egui::Rounding::same(10.0), pal().card);
+    p.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, pal().border));
+    p.text(rect.min + Vec2::new(12.0, 10.0), egui::Align2::LEFT_TOP, name, egui::FontId::proportional(13.0), pal().muted);
     let txt = v.map(fmt_value).unwrap_or_else(|| "—".into());
-    let r = p.text(rect.min + Vec2::new(12.0, 28.0), egui::Align2::LEFT_TOP, txt, egui::FontId::proportional(20.0), TEXT);
-    p.text(egui::pos2(r.max.x + 5.0, r.max.y - 3.0), egui::Align2::LEFT_BOTTOM, unit, egui::FontId::proportional(11.5), MUTED);
+    let r = p.text(rect.min + Vec2::new(12.0, 28.0), egui::Align2::LEFT_TOP, txt, display(22.0), pal().text);
+    p.text(egui::pos2(r.max.x + 5.0, r.max.y - 3.0), egui::Align2::LEFT_BOTTOM, unit, egui::FontId::proportional(13.0), pal().muted);
     let bar = egui::Rect::from_min_size(egui::pos2(rect.min.x + 12.0, rect.max.y - 9.0), Vec2::new(size.x - 24.0, 3.0));
-    p.rect_filled(bar, egui::Rounding::same(2.0), BORDER);
+    p.rect_filled(bar, egui::Rounding::same(2.0), pal().border);
     if let Some(v) = v {
         let f = ((v - lo) / (hi - lo).max(1e-9)).clamp(0.0, 1.0) as f32;
-        p.rect_filled(egui::Rect::from_min_size(bar.min, Vec2::new(bar.width() * f, 3.0)), egui::Rounding::same(2.0), ACCENT);
+        p.rect_filled(egui::Rect::from_min_size(bar.min, Vec2::new(bar.width() * f, 3.0)), egui::Rounding::same(2.0), pal().accent);
     }
 }
 
@@ -1313,18 +1338,18 @@ impl eframe::App for App {
 
         egui::TopBottomPanel::top("header")
             .exact_height(58.0)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 8.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
+            .frame(egui::Frame::none().fill(pal().bg).inner_margin(egui::Margin::symmetric(14.0, 8.0)).stroke(egui::Stroke::new(1.0_f32, pal().border)))
             .show(ctx, |ui| self.header(ui));
         egui::TopBottomPanel::bottom("status")
             .exact_height(30.0)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(14.0, 4.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
+            .frame(egui::Frame::none().fill(pal().bg).inner_margin(egui::Margin::symmetric(14.0, 4.0)).stroke(egui::Stroke::new(1.0_f32, pal().border)))
             .show(ctx, |ui| self.status_bar(ui));
         egui::SidePanel::left("nav")
             .exact_width(214.0)
             .resizable(false)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(12.0, 6.0)).stroke(egui::Stroke::new(1.0_f32, BORDER)))
+            .frame(egui::Frame::none().fill(pal().bg).inner_margin(egui::Margin::symmetric(12.0, 6.0)).stroke(egui::Stroke::new(1.0_f32, pal().border)))
             .show(ctx, |ui| self.sidebar(ui));
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::same(24.0))).show(ctx, |ui| match self.page {
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(pal().panel).inner_margin(egui::Margin::same(24.0))).show(ctx, |ui| match self.page {
             Page::Live => self.page_live(ui),
             Page::Terminal => self.page_terminal(ui),
             Page::Log => self.page_log(ui),

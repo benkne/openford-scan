@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="OpenFord Scan">
+<title>OpenFord Scan</title>
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#1d49c4"/></linearGradient>
+<linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdcf7"/></linearGradient>
+<linearGradient id="well" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1533"/><stop offset="1" stop-color="#14265a"/></linearGradient>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+<path d="M28.62 83.87A22 22 0 0 1 50.28 58.00L205.72 58.00A22 22 0 0 1 227.38 83.87L210.53 178.22A24 24 0 0 1 186.91 198.00L69.09 198.00A24 24 0 0 1 45.47 178.22Z" fill="url(#shell)"/>
+<path d="M41.81 84.93A11 11 0 0 1 52.64 72.00L203.36 72.00A11 11 0 0 1 214.19 84.93L198.41 173.29A13 13 0 0 1 185.62 184.00L70.38 184.00A13 13 0 0 1 57.59 173.29Z" fill="url(#well)"/>
+<rect x="75.00" y="124.50" width="106.00" height="7.00" rx="3.5" fill="#5f7fc9"/>
+<rect x="59.30" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="77.50" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="95.70" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="113.90" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="132.10" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="149.55" y="84.00" width="11.50" height="30.00" rx="2.5" fill="#ffb81f"/>
+<rect x="168.50" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="186.70" y="84.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="69.10" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="84.50" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="99.90" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="115.30" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="130.70" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="145.35" y="142.00" width="11.50" height="30.00" rx="2.5" fill="#ffb81f"/>
+<rect x="161.50" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+<rect x="176.90" y="142.00" width="10.00" height="30.00" rx="2.5" fill="#b9cbf3"/>
+</svg>

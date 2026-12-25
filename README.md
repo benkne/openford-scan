@@ -83,6 +83,7 @@ Command-line options:
 | Option | What it does |
 |---|---|
 | `--demo <page>` | Connect to the practice car and open a page (`modules`, `fault`, `live`, `readiness`, `terminal`, …) |
+| `--theme <light\|dark>` | Start in light or dark mode (default: the system setting; the button at the top right switches it) |
 | `--screenshot <file.png>` | Render one frame to a PNG file and exit (used to make the screenshots above) |
 
 Recordings and logs are saved to `Documents/OpenFord Scan`.
@@ -135,3 +136,7 @@ Licensed under either of
 at your option. Unless you explicitly state otherwise, any contribution you intentionally submit
 for inclusion in this work, as defined in the Apache-2.0 license, is dual licensed as above,
 with no additional terms or conditions.
+
+The bundled fonts, [Barlow](https://github.com/jpt/barlow) and
+[B612 Mono](https://github.com/polarsys/b612), are licensed under the SIL Open Font License 1.1
+(see [assets/fonts](assets/fonts)).

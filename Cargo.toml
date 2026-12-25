@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["obd2", "elm327", "ford", "diagnostics", "uds"]
 categories = ["gui", "hardware-support"]
-exclude = ["assets/", "docs/screenshots/"]
+exclude = ["assets/*.svg", "docs/screenshots/"]
 
 [[bin]]
 name = "openford-scan"
@@ -21,6 +21,9 @@ image = { version = "0.24", default-features = false, features = ["png"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.29"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 opt-level = 3

@@ -16,6 +16,10 @@ fn main() -> eframe::Result<()> {
     let shot = args.iter().position(|a| a == "--screenshot").and_then(|i| args.get(i + 1)).map(PathBuf::from);
 
     let mut viewport = egui::ViewportBuilder::default().with_title("OpenFord Scan").with_inner_size([1280.0, 800.0]).with_min_inner_size([980.0, 640.0]);
+    match eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-small.png")) {
+        Ok(icon) => viewport = viewport.with_icon(icon),
+        Err(e) => eprintln!("could not load the window icon: {e}"),
+    }
     if shot.is_some() {
         // Screenshot mode renders in the background without stealing focus.
         viewport = viewport.with_active(false);
@@ -34,5 +38,6 @@ fn main() -> eframe::Result<()> {
         }));
     }
     let demo = args.iter().position(|a| a == "--demo").and_then(|i| args.get(i + 1)).cloned();
-    eframe::run_native("OpenFord Scan", options, Box::new(move |cc| Box::new(app::App::new(cc, shot, demo))))
+    let theme = args.iter().position(|a| a == "--theme").and_then(|i| args.get(i + 1)).cloned();
+    eframe::run_native("OpenFord Scan", options, Box::new(move |cc| Box::new(app::App::new(cc, shot, demo, theme))))
 }

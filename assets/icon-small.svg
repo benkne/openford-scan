@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="OpenFord Scan">
+<title>OpenFord Scan</title>
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#1d49c4"/></linearGradient>
+<linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdcf7"/></linearGradient>
+<linearGradient id="well" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1533"/><stop offset="1" stop-color="#14265a"/></linearGradient>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+<path d="M27.10 84.26A24 24 0 0 1 50.72 56.00L205.28 56.00A24 24 0 0 1 228.90 84.26L211.86 178.62A26 26 0 0 1 186.27 200.00L69.73 200.00A26 26 0 0 1 44.14 178.62Z" fill="#fff"/>
+<path d="M45.94 85.58A8 8 0 0 1 53.78 76.00L202.22 76.00A8 8 0 0 1 210.06 85.58L192.62 171.98A10 10 0 0 1 182.82 180.00L73.18 180.00A10 10 0 0 1 63.38 171.98Z" fill="#0e1c45"/>
+<rect x="62.00" y="90.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+<rect x="100.00" y="90.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+<rect x="138.00" y="90.00" width="18.00" height="32.00" rx="3" fill="#ffb81f"/>
+<rect x="176.00" y="90.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+<rect x="71.00" y="134.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+<rect x="103.00" y="134.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+<rect x="135.00" y="134.00" width="18.00" height="32.00" rx="3" fill="#ffb81f"/>
+<rect x="167.00" y="134.00" width="18.00" height="32.00" rx="3" fill="#b9cbf3"/>
+</svg>
