@@ -2,6 +2,9 @@
 //! decoding (SAE J2012 / ISO 14229) and the module address list for Ford
 //! CAN vehicles. Values and their sources are listed in MECHANICS.md.
 
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Quantity {
     Temperature,
@@ -274,54 +277,103 @@ pub fn status_flags(status: u8) -> Vec<&'static str> {
     (0..8).filter(|i| status & (1 << i) != 0).map(|i| STATUS_BITS[i]).collect()
 }
 
-/// Short descriptions for common generic codes (SAE J2012 titles, sample set).
-pub fn dtc_description(code: &str) -> &'static str {
-    let base = &code[..code.len().min(5)];
-    match base {
-        "P0100" => "Mass air flow circuit",
-        "P0101" => "Mass air flow circuit range/performance",
-        "P0113" => "Intake air temperature sensor high input",
-        "P0117" => "Coolant temperature sensor low input",
-        "P0128" => "Coolant thermostat below regulating temperature",
-        "P0133" => "O2 sensor slow response (bank 1 sensor 1)",
-        "P0171" => "System too lean (bank 1)",
-        "P0172" => "System too rich (bank 1)",
-        "P0300" => "Random/multiple cylinder misfire detected",
-        "P0301" => "Cylinder 1 misfire detected",
-        "P0302" => "Cylinder 2 misfire detected",
-        "P0303" => "Cylinder 3 misfire detected",
-        "P0304" => "Cylinder 4 misfire detected",
-        "P0401" => "EGR flow insufficient",
-        "P0420" => "Catalyst efficiency below threshold (bank 1)",
-        "P0442" => "EVAP system small leak detected",
-        "P0455" => "EVAP system large leak detected",
-        "P0456" => "EVAP system very small leak detected",
-        "P0500" => "Vehicle speed sensor",
-        "P0562" => "System voltage low",
-        "P0700" => "Transmission control system malfunction",
-        "P0715" => "Turbine speed sensor circuit",
+/// Status bits that mean a test has failed: now, this cycle, pending, confirmed,
+/// since the last clear, or with the warning lamp on. The other two bits (0x10 and
+/// 0x40) only say that a test has not run yet, which is not a fault.
+pub const STATUS_FAULT_MASK: u8 = 0xAF;
+
+pub fn is_fault(status: u8) -> bool {
+    status & STATUS_FAULT_MASK != 0
+}
+
+/// Titles of the standardised codes, one `code<TAB>title` per line.
+static GENERIC_DTCS: &str = include_str!("../assets/dtc_generic.tsv");
+
+fn generic_dtc(code: &str) -> Option<&'static str> {
+    static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    MAP.get_or_init(|| GENERIC_DTCS.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect()).get(code).copied()
+}
+
+/// Description of a code such as `P0420` or `C0040-64`. Codes with a failure type
+/// also get its meaning, which helps most with undocumented Ford-specific codes.
+pub fn dtc_description(code: &str) -> String {
+    let (base, ftb) = code.split_once('-').unwrap_or((code, ""));
+    let text = generic_dtc(base).unwrap_or(match base {
         "P1000" => "OBD systems readiness test not complete",
-        "P2196" => "O2 sensor signal biased rich",
-        "C0040" => "Right front wheel speed sensor",
-        "C0035" => "Left front wheel speed sensor",
         "C1095" => "ABS hydraulic pump motor circuit",
         "B1317" => "Battery voltage high",
         "B1342" => "ECU is defective",
         "B10C9" => "Driver door ajar input",
-        "U0100" => "Lost communication with engine control module",
-        "U0121" => "Lost communication with ABS module",
-        "U0140" => "Lost communication with body control module",
-        "U0155" => "Lost communication with instrument cluster",
-        "U0401" => "Invalid data received from engine control module",
-        "U3000" => "Control module internal failure",
-        _ => match base.chars().next() {
-            Some('P') => "Powertrain fault (description not in local list)",
-            Some('C') => "Chassis fault (description not in local list)",
-            Some('B') => "Body fault (description not in local list)",
-            Some('U') => "Network fault (description not in local list)",
+        _ => match (base.chars().next(), base.chars().nth(1)) {
+            (Some('P'), Some('1' | '3')) => "Ford-specific powertrain code (no public description)",
+            (Some('C'), Some('1' | '2')) => "Ford-specific chassis code (no public description)",
+            (Some('B'), Some('1' | '2')) => "Ford-specific body code (no public description)",
+            (Some('U'), Some('1' | '2')) => "Ford-specific network code (no public description)",
             _ => "Unknown code",
         },
+    });
+    match u8::from_str_radix(ftb, 16).ok().and_then(failure_type) {
+        Some(f) => format!("{text}: {f}"),
+        None => text.to_string(),
     }
+}
+
+/// Meaning of the failure type byte, the `-64` in `C0040-64` (common values).
+fn failure_type(ftb: u8) -> Option<&'static str> {
+    Some(match ftb {
+        0x01 => "general electrical failure",
+        0x02 => "general signal failure",
+        0x04 => "system internal failure",
+        0x05 => "system programming failure",
+        0x07 => "mechanical failure",
+        0x11 => "circuit short to ground",
+        0x12 => "circuit short to battery",
+        0x13 => "circuit open",
+        0x14 => "circuit short to ground or open",
+        0x15 => "circuit short to battery or open",
+        0x16 => "circuit voltage below threshold",
+        0x17 => "circuit voltage above threshold",
+        0x18 => "circuit current below threshold",
+        0x19 => "circuit current above threshold",
+        0x1A => "circuit resistance below threshold",
+        0x1B => "circuit resistance above threshold",
+        0x1C => "circuit voltage out of range",
+        0x1D => "circuit current out of range",
+        0x1E => "circuit resistance out of range",
+        0x1F => "circuit intermittent",
+        0x21 => "signal amplitude below minimum",
+        0x22 => "signal amplitude above maximum",
+        0x23 => "signal stuck low",
+        0x24 => "signal stuck high",
+        0x29 => "signal invalid",
+        0x2F => "signal erratic",
+        0x31 => "no signal",
+        0x41 => "general checksum failure",
+        0x42 => "general memory failure",
+        0x49 => "internal electronic failure",
+        0x4A => "incorrect component installed",
+        0x4B => "over temperature",
+        0x51 => "not programmed",
+        0x52 => "not activated",
+        0x53 => "deactivated",
+        0x54 => "missing calibration",
+        0x55 => "not configured",
+        0x56 => "invalid or incompatible configuration",
+        0x61 => "signal calculation failure",
+        0x62 => "signal compare failure",
+        0x64 => "signal plausibility failure",
+        0x71 => "actuator stuck",
+        0x72 => "actuator stuck open",
+        0x73 => "actuator stuck closed",
+        0x81 => "invalid serial data received",
+        0x86 => "signal invalid",
+        0x87 => "missing message",
+        0x88 => "bus off",
+        0x92 => "performance or incorrect operation",
+        0x93 => "no operation",
+        0x96 => "component internal failure",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -444,5 +496,26 @@ pub fn vin_maker(vin: &str) -> &'static str {
         "4M2" | "2ME" | "1ME" => "Mercury",
         _ if wmi.starts_with("JM") => "Mazda",
         _ => "Unknown maker",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descriptions() {
+        assert_eq!(dtc_description("P0721"), "Output Shaft Speed Sensor Circuit Range/Performance");
+        assert_eq!(dtc_description("P0721-00"), dtc_description("P0721"));
+        assert!(dtc_description("U0100-87").ends_with(": missing message"));
+        assert_eq!(dtc_description("B1254-51"), "Ford-specific body code (no public description): not programmed");
+        assert!(GENERIC_DTCS.lines().filter(|l| !l.starts_with('#')).all(|l| l.contains('\t')));
+    }
+
+    #[test]
+    fn untested_is_not_a_fault() {
+        // Seen on a real 2022 Focus: "not completed" bits only.
+        assert!(!is_fault(0x40) && !is_fault(0x50));
+        assert!(is_fault(0x08) && is_fault(0x2F) && is_fault(0x48));
     }
 }

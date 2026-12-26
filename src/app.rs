@@ -65,6 +65,8 @@ pub struct App {
     modules: Vec<ModuleState>,
     dtcs: Vec<DtcEntry>,
     dtcs_read: bool,
+    /// Modules whose fault codes could not be read.
+    dtcs_failed: Vec<String>,
     dtc_filter: String,
     readiness: Option<Vec<u8>>,
     live_on: bool,
@@ -115,6 +117,7 @@ impl App {
             modules: Vec::new(),
             dtcs: Vec::new(),
             dtcs_read: false,
+            dtcs_failed: Vec::new(),
             dtc_filter: String::new(),
             readiness: None,
             live_on: false,
@@ -241,11 +244,12 @@ impl App {
                         _ => {}
                     }
                 }
-                Event::Dtcs(d) => {
+                Event::Dtcs(d, failed) => {
                     self.dtcs = d;
+                    self.dtcs_failed = failed;
                     self.dtcs_read = true;
                     let n = self.dtcs.len();
-                    self.toast(format!("{n} fault codes found"), if n == 0 { pal().good } else { pal().warn });
+                    self.toast(format!("{n} fault codes found"), if n == 0 && self.dtcs_failed.is_empty() { pal().good } else { pal().warn });
                 }
                 Event::Cleared(n) => self.toast(format!("Clear request accepted by {n} modules"), pal().good),
                 Event::Readiness(r) => self.readiness = Some(r),
@@ -765,6 +769,17 @@ impl App {
                 );
             });
             return;
+        }
+        if !self.dtcs_failed.is_empty() {
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(format!("Could not read: {}", self.dtcs_failed.join(", "))).font(strong(16.5)).color(pal().warn));
+                ui.label(RichText::new("There may be fault codes that are not listed here. Try again; the session log has the details.").color(pal().muted));
+            });
+            if self.dtcs.is_empty() {
+                return;
+            }
+            ui.add_space(6.0);
         }
         if self.dtcs.is_empty() {
             card(ui, |ui| {

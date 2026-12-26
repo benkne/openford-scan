@@ -90,7 +90,8 @@ pub enum Event {
     Disconnected(Option<String>),
     Vehicle(VehicleInfo),
     Modules(Vec<ModuleState>),
-    Dtcs(Vec<DtcEntry>),
+    /// The codes, and the names of modules whose codes could not be read.
+    Dtcs(Vec<DtcEntry>, Vec<String>),
     Cleared(usize),
     Readiness(Vec<u8>),
     Live(Vec<(u8, f64)>, f64),
@@ -325,7 +326,13 @@ impl Worker {
         self.switch_bus(Bus::Hs)?;
         if self.header != 0x7DF {
             self.cmd("ATSH7DF", T_AT)?;
-            self.cmd("ATCRA", T_AT)?;
+            let r = self.cmd("ATCRA", T_AT)?;
+            if elm::error_word(&r).is_some() {
+                // Many clones reject a bare ATCRA and would keep listening only to the
+                // last module. Set the filter to the OBD-II reply ids 7E8-7EF instead.
+                self.cmd("ATCM7F8", T_AT)?;
+                self.cmd("ATCF7E8", T_AT)?;
+            }
             self.header = 0x7DF;
         }
         Ok(())
@@ -524,9 +531,20 @@ impl Worker {
         }
         self.emit(Event::Busy(Some("Reading fault codes…".into())));
         let mut all = Vec::new();
+        let mut failed: Vec<String> = Vec::new();
         let _ = self.set_obd();
         for (mode, kind) in [(0x03u8, DtcKind::Stored), (0x07, DtcKind::Pending), (0x0A, DtcKind::Permanent)] {
-            match self.request(&format!("{mode:02X}")) {
+            let req = format!("{mode:02X}");
+            let mut res = self.request(&req);
+            if matches!(&res, Err(e) if e == "CAN ERROR") {
+                // Some clones fail the first request after a pause.
+                res = self.request(&req);
+            }
+            // Every car must answer mode 03, even without codes; 07 and 0A are optional.
+            if kind == DtcKind::Stored && !matches!(&res, Ok(r) if r.iter().any(|m| m.first() == Some(&0x43))) {
+                failed.push("OBD-II".into());
+            }
+            match res {
                 Ok(msgs) => {
                     for m in msgs.iter().filter(|m| m.first() == Some(&(mode + 0x40))) {
                         // CAN answers carry a count byte after the service id.
@@ -553,25 +571,35 @@ impl Worker {
             self.emit(Event::Progress(n as f32 / present.len().max(1) as f32));
             self.emit(Event::Busy(Some(format!("Reading fault codes… {}", m.name))));
             if self.set_module(m).is_err() {
+                failed.push(m.name.to_string());
                 continue;
             }
-            match self.request("1902FF") {
+            // Ask only for codes whose test has failed. Asking for all (FF) also returns
+            // every test that has not run yet, often more than the adapter can buffer.
+            match self.request(&format!("1902{:02X}", obd::STATUS_FAULT_MASK)) {
+                Ok(msgs) if !msgs.iter().any(|x| x.len() >= 3 && x[0] == 0x59 && x[1] == 0x02) => {
+                    failed.push(m.name.to_string());
+                    self.log(LogKind::Warn, format!("{}: fault code read refused {:02X?}", m.name, msgs.first()));
+                }
                 Ok(msgs) => {
                     for msg in msgs.iter().filter(|x| x.len() >= 3 && x[0] == 0x59 && x[1] == 0x02) {
                         for rec in msg[3..].chunks(4) {
-                            if rec.len() == 4 && (rec[0] | rec[1] | rec[2]) != 0 {
+                            if rec.len() == 4 && (rec[0] | rec[1] | rec[2]) != 0 && obd::is_fault(rec[3]) {
                                 let code = format!("{}-{:02X}", obd::decode_dtc(rec[0], rec[1]), rec[2]);
                                 all.push(DtcEntry { module: m.name.to_string(), code, status: rec[3], kind: DtcKind::Module });
                             }
                         }
                     }
                 }
-                Err(e) => self.log(LogKind::Warn, format!("{}: fault code read failed ({e})", m.name)),
+                Err(e) => {
+                    failed.push(m.name.to_string());
+                    self.log(LogKind::Warn, format!("{}: fault code read failed ({e})", m.name));
+                }
             }
         }
         self.emit(Event::Progress(1.0));
         self.log(LogKind::Good, format!("{} fault codes read", all.len()));
-        self.emit(Event::Dtcs(all));
+        self.emit(Event::Dtcs(all, failed));
     }
 
     fn clear_dtcs(&mut self, ms_can: bool) {
@@ -673,15 +701,18 @@ mod tests {
         ctx.send(Cmd::ReadDtcs { ms_can: true }).unwrap();
         let Event::Modules(m) = wait(&rx, |e| matches!(e, Event::Modules(_))) else { unreachable!() };
         assert_eq!(m.iter().filter(|s| s.present).count(), 15);
-        let Event::Dtcs(d) = wait(&rx, |e| matches!(e, Event::Dtcs(_))) else { unreachable!() };
+        let Event::Dtcs(d, failed) = wait(&rx, |e| matches!(e, Event::Dtcs(..))) else { unreachable!() };
+        assert!(failed.is_empty(), "{failed:?}");
         let codes: Vec<&str> = d.iter().map(|x| x.code.as_str()).collect();
         for want in ["P0420", "P0300", "P0420-00", "C0040-64", "U0140-00", "B10C9-23"] {
             assert!(codes.contains(&want), "{want} missing in {codes:?}");
         }
+        assert!(!codes.contains(&"B1254-51"), "untested code listed as a fault");
 
         ctx.send(Cmd::ClearDtcs { ms_can: true }).unwrap();
         wait(&rx, |e| matches!(e, Event::Cleared(_)));
-        let Event::Dtcs(d) = wait(&rx, |e| matches!(e, Event::Dtcs(_))) else { unreachable!() };
+        let Event::Dtcs(d, failed) = wait(&rx, |e| matches!(e, Event::Dtcs(..))) else { unreachable!() };
+        assert!(failed.is_empty(), "{failed:?}");
         assert!(d.is_empty(), "{:?}", d.iter().map(|x| &x.code).collect::<Vec<_>>());
 
         ctx.send(Cmd::StartLive(vec![0x0C, 0x0D, 0x05, 0x04, 0x11, 0x42, 0x10])).unwrap();

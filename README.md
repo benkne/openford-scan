@@ -137,6 +137,8 @@ at your option. Unless you explicitly state otherwise, any contribution you inte
 for inclusion in this work, as defined in the Apache-2.0 license, is dual licensed as above,
 with no additional terms or conditions.
 
+Fault code descriptions come from [OBDex](https://github.com/foerbsnavi/OBDex) (CC0-1.0).
+
 The bundled fonts, [Barlow](https://github.com/jpt/barlow) and
 [B612 Mono](https://github.com/polarsys/b612), are licensed under the SIL Open Font License 1.1
 (see [assets/fonts](assets/fonts)).

@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 pub struct SimLink {
     start: Instant,
     header: u16,
+    /// CAN receive filter (mask, id), as set by ATCRA or ATCM / ATCF.
+    filter: (u16, u16),
     ms_can: bool,
     echo: bool,
     headers_on: bool,
@@ -28,11 +30,12 @@ impl SimLink {
         // (DTC hi, DTC lo, failure type, status)
         module_codes.insert(0x7E0, vec![(0x04, 0x20, 0x00, 0x2F), (0x01, 0x71, 0x00, 0x24)]);
         module_codes.insert(0x760, vec![(0x40, 0x40, 0x64, 0x2A)]);
-        module_codes.insert(0x726, vec![(0xC1, 0x40, 0x00, 0x28)]);
+        module_codes.insert(0x726, vec![(0xC1, 0x40, 0x00, 0x28), (0x92, 0x54, 0x51, 0x40)]);
         module_codes.insert(0x740, vec![(0x90, 0xC9, 0x23, 0x08)]);
         SimLink {
             start: Instant::now(),
             header: 0x7DF,
+            filter: (0, 0),
             ms_can: false,
             echo: true,
             headers_on: false,
@@ -190,7 +193,8 @@ impl SimLink {
             [0x19, 0x02, mask] => {
                 let mut b = vec![0x59, 0x02, 0xFF];
                 for (h, l, ft, st) in self.module_codes.get(&self.header).cloned().unwrap_or_default() {
-                    if st & mask != 0 {
+                    // Like some real modules, also report tests that have not run yet.
+                    if st & (mask | 0x40) != 0 {
                         b.extend([h, l, ft, st]);
                     }
                 }
@@ -227,6 +231,7 @@ impl Link for SimLink {
                     self.echo = true;
                     self.headers_on = false;
                     self.header = 0x7DF;
+                    self.filter = (0, 0);
                     self.ms_can = false;
                     "ELM327 v1.5".to_string()
                 }
@@ -264,13 +269,29 @@ impl Link for SimLink {
                     self.header = u16::from_str_radix(&s[2..], 16).unwrap_or(0x7DF);
                     "OK".into()
                 }
+                // Clones often reject ATCRA without an id and keep the old filter.
+                "CRA" => "?".into(),
+                s if s.starts_with("CRA") => {
+                    self.filter = (0x7FF, u16::from_str_radix(&s[3..], 16).unwrap_or(0));
+                    "OK".into()
+                }
+                s if s.starts_with("CM") => {
+                    self.filter.0 = u16::from_str_radix(&s[2..], 16).unwrap_or(0);
+                    "OK".into()
+                }
+                s if s.starts_with("CF") => {
+                    self.filter.1 = u16::from_str_radix(&s[2..], 16).unwrap_or(0);
+                    "OK".into()
+                }
                 _ => "OK".into(),
             }
         } else if c.starts_with("ST") {
             "?".into()
         } else if let Some(req) = hex_req(&c) {
             if self.header == 0x7DF || (self.header == 0x7E0 && !self.ms_can && req[0] < 0x10) {
-                if self.ms_can {
+                // The engine module answers from id 7E8.
+                let heard = 0x7E8 & self.filter.0 == self.filter.1 & self.filter.0;
+                if self.ms_can || !heard {
                     "NO DATA".into()
                 } else {
                     self.obd(&req)

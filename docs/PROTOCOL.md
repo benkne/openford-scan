@@ -34,7 +34,8 @@ default; STN-based adapters support the higher rates).
 
 * HS-CAN: protocol 6. MS-CAN: `ATPB8104` + `ATSPB` = user CAN, 11-bit, ISO 15765 framing,
   500/4 = **125 kbaud** (adapter must reach the MS pins — switch or STN chip).
-* Module select: `ATSH<tx>` + `ATCRA<tx+8>`; broadcast OBD: `ATSH7DF` + `ATCRA`.
+* Module select: `ATSH<tx>` + `ATCRA<tx+8>`; broadcast OBD: `ATSH7DF` + `ATCRA`
+  (if the adapter rejects a bare `ATCRA`, as many clones do: `ATCM7F8` + `ATCF7E8`).
 * Presence probe: UDS `3E00` (Tester Present) → `7E 00`; part number `22F113`, software
   `22F188`. Probe timeout `ATST19` (25 × 4 ms = 100 ms), restored with `ATST32`.
 * Module ids: PCM 7E0, TCM 7E1, ABS 760, RCM 737, PSCM 730, IPC 720, BCM 726, GWM 716,
@@ -45,12 +46,16 @@ default; STN-based adapters support the higher rates).
 
 * OBD-II: service `03` stored, `07` pending, `0A` permanent; answer `43/47/4A` + count
   byte (CAN) + 2-byte codes. Letters from the top two bits: 00 P, 01 C, 10 B, 11 U.
-* Modules: UDS `1902FF` → `59 02 <mask>` then 4-byte records (code hi, code lo, failure
+* Modules: UDS `1902AF` (every status bit except the two "not completed" ones, which mark
+  tests that have not run rather than faults) → `59 02 <mask>` then 4-byte records (code hi, code lo, failure
   type, status). Shown Ford-style, e.g. `C0040-64`. "Response pending" `7F xx 78` frames
   are skipped while waiting.
 * Status bits (ISO 14229): 0 failed now, 1 failed this cycle, 2 pending, 3 confirmed,
   4 not completed since clear, 5 failed since clear, 6 not completed this cycle,
   7 warning lamp on.
+* Descriptions: `assets/dtc_generic.tsv`, 9,533 standardised titles from
+  [OBDex](https://github.com/foerbsnavi/OBDex) (CC0-1.0). Ford-specific codes (P1xxx, B1xxx, …)
+  are mostly not public; the failure type (ISO 15031-6) is shown in words instead.
 * Clear: OBD `04` → `44`; each found module `14FFFFFF` → `54`; then read again.
   Asks first (setting on by default).
 
