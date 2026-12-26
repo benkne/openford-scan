@@ -37,7 +37,9 @@ default; STN-based adapters support the higher rates).
 * Module select: `ATSH<tx>` + `ATCRA<tx+8>`; broadcast OBD: `ATSH7DF` + `ATCRA`
   (if the adapter rejects a bare `ATCRA`, as many clones do: `ATCM7F8` + `ATCF7E8`).
 * Presence probe: UDS `3E00` (Tester Present) → `7E 00`; part number `22F113`, software
-  `22F188`. Probe timeout `ATST19` (25 × 4 ms = 100 ms), restored with `ATST32`.
+  `22F188`. Probe timeout `ATST32` (50 × 4 ms = 200 ms).
+* Second network speed: a 2022 Focus (Mk4) was seen running it at **500 kbaud**, reached with the
+  adapter's HS/MS switch on MS. So all modules are probed at 500k first, then the MS ones at 125k.
 * Module ids: PCM 7E0, TCM 7E1, ABS 760, RCM 737, PSCM 730, IPC 720, BCM 726, GWM 716,
   APIM 7D0, IPMA 706, SCCM 724 (HS); HVAC 733, DDM 740, PDM 741, ACM 727, PAM 736,
   RFA 731, FCIM 7A7 (MS). Community Ford addressing — **estimated per model**.
@@ -55,7 +57,7 @@ default; STN-based adapters support the higher rates).
   7 warning lamp on.
 * Descriptions: `assets/dtc_generic.tsv`, 9,533 standardised titles from
   [OBDex](https://github.com/foerbsnavi/OBDex) (CC0-1.0). Ford-specific codes (P1xxx, B1xxx, …)
-  are mostly not public; the failure type (ISO 15031-6) is shown in words instead.
+  are mostly not public; `assets/dtc_ford.tsv` has those found in public documents. The failure type (ISO 15031-6) is shown in words as well.
 * Clear: OBD `04` → `44`; each found module `14FFFFFF` → `54`; then read again.
   Asks first (setting on by default).
 

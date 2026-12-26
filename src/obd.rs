@@ -286,19 +286,22 @@ pub fn is_fault(status: u8) -> bool {
     status & STATUS_FAULT_MASK != 0
 }
 
-/// Titles of the standardised codes, one `code<TAB>title` per line.
+/// Titles of the standardised and the known Ford-specific codes, one `code<TAB>title` per line.
 static GENERIC_DTCS: &str = include_str!("../assets/dtc_generic.tsv");
+static FORD_DTCS: &str = include_str!("../assets/dtc_ford.tsv");
 
-fn generic_dtc(code: &str) -> Option<&'static str> {
+fn known_dtc(code: &str) -> Option<&'static str> {
     static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    MAP.get_or_init(|| GENERIC_DTCS.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect()).get(code).copied()
+    MAP.get_or_init(|| GENERIC_DTCS.lines().chain(FORD_DTCS.lines()).filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect())
+        .get(code)
+        .copied()
 }
 
 /// Description of a code such as `P0420` or `C0040-64`. Codes with a failure type
 /// also get its meaning, which helps most with undocumented Ford-specific codes.
 pub fn dtc_description(code: &str) -> String {
     let (base, ftb) = code.split_once('-').unwrap_or((code, ""));
-    let text = generic_dtc(base).unwrap_or(match base {
+    let text = known_dtc(base).unwrap_or(match base {
         "P1000" => "OBD systems readiness test not complete",
         "C1095" => "ABS hydraulic pump motor circuit",
         "B1317" => "Battery voltage high",
@@ -362,6 +365,7 @@ fn failure_type(ftb: u8) -> Option<&'static str> {
         0x61 => "signal calculation failure",
         0x62 => "signal compare failure",
         0x64 => "signal plausibility failure",
+        0x68 => "event information",
         0x71 => "actuator stuck",
         0x72 => "actuator stuck open",
         0x73 => "actuator stuck closed",
@@ -507,9 +511,11 @@ mod tests {
     fn descriptions() {
         assert_eq!(dtc_description("P0721"), "Output Shaft Speed Sensor Circuit Range/Performance");
         assert_eq!(dtc_description("P0721-00"), dtc_description("P0721"));
+        assert!(dtc_description("P1637-68").ends_with("ABS Module: event information"));
+        assert!(dtc_description("U1013-86").ends_with("Transmission Module: signal invalid"));
         assert!(dtc_description("U0100-87").ends_with(": missing message"));
         assert_eq!(dtc_description("B1254-51"), "Ford-specific body code (no public description): not programmed");
-        assert!(GENERIC_DTCS.lines().filter(|l| !l.starts_with('#')).all(|l| l.contains('\t')));
+        assert!(GENERIC_DTCS.lines().chain(FORD_DTCS.lines()).filter(|l| !l.starts_with('#')).all(|l| l.contains('\t')));
     }
 
     #[test]

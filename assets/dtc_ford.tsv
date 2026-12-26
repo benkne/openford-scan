@@ -1,0 +1,38 @@
+# Ford-specific fault codes, worded after Ford's public OBD operation summary (gasoline, 2020-2023)
+# and NHTSA bulletin MC-10164606 (U1013). P1637 is from public Ford code lists, not a Ford document.
+P1124	Throttle Position Out of Self-Test Range
+P115E	Throttle Actuator A Control Throttle Body Air Flow Trim at Max Limit
+P1233	Fuel Pump Driver Module Disabled or Offline
+P1235	Fuel Pump Control Out of Range
+P1237	Fuel Pump Secondary Circuit
+P130D	Engine Knock/Combustion Performance - Forced Limited Power
+P144A	EVAP System Purge Vapor Line Restricted/Blocked
+P144C	EVAP System Purge Check Valve Performance
+P1450	Unable to Bleed Up Fuel Tank Vacuum
+P1561	Brake Line Pressure Sensor Circuit
+P1575	Accelerator Pedal Position Out of Self-Test Range
+P162D	Internal Control Module Cruise Control Performance
+P162E	Internal Control Module PTO Control Performance
+P1637	CAN Link Between Engine Control Module and ABS Module
+P1646	Linear O2 Sensor Control Chip Bank 1
+P1647	Linear O2 Sensor Control Chip Bank 2
+P164A	O2 Sensor Positive Current Trim Circuit Performance (Bank 1, Sensor 1)
+P164B	O2 Sensor Positive Current Trim Circuit Performance (Bank 2, Sensor 1)
+P164C	Internal Control Module Stop/Start Performance
+P166F	Internal Control Module Clutch Actuation Position Performance
+P1674	Internal Control Module Software Corrupted
+P1703	Brake Switch Out of Self-Test Range
+P1935	Brake Pressure Sensor Out of Range Over Network
+U1010	Invalid Internal Control Module Monitoring Data Received From Hybrid Powertrain Module
+U1011	Torque Plausibility Communication Error - Engine Module Signal to Transmission Module
+U1012	Invalid Internal Control Module Monitoring Data Received From ABS Module
+U1013	Invalid Internal Control Module Monitoring Data Received From Transmission Module
+U101E	Invalid Internal Control Module Monitoring Data Received From Gear Shift Module
+U101F	Invalid Internal Control Module Monitoring Data Received From Transmission Range Control Module
+U1022	Invalid Internal Control Module Monitoring Data Received From Body Control Module
+U102C	Invalid Internal Control Module Monitoring Data Received From Park Assist Control Module
+U102F	Invalid Internal Control Module Monitoring Data Received From Driveline Control Module
+U210F	Throttle/Pedal Position Sensor/Switch A Communication Circuit Low
+U2110	Throttle/Pedal Position Sensor/Switch A Communication Circuit High
+U2111	Throttle/Pedal Position Sensor/Switch B Communication Circuit Low
+U2112	Throttle/Pedal Position Sensor/Switch B Communication Circuit High

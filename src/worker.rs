@@ -113,11 +113,14 @@ struct Worker {
     header: u16,
     quiet: bool,
     multi_pid: bool,
-    present: Vec<usize>,
+    /// Modules that answered, and the network each was found on.
+    present: Vec<(usize, Bus)>,
 }
 
 const T_AT: Duration = Duration::from_millis(1500);
 const T_REQ: Duration = Duration::from_millis(3000);
+/// The adapter's own protocol search; a command sent too early would abort it.
+const T_SEARCH: Duration = Duration::from_millis(15000);
 
 impl Worker {
     fn emit(&self, e: Event) {
@@ -338,8 +341,8 @@ impl Worker {
         Ok(())
     }
 
-    fn set_module(&mut self, m: &obd::ModuleDef) -> Result<(), String> {
-        self.switch_bus(m.bus)?;
+    fn set_module(&mut self, m: &obd::ModuleDef, bus: Bus) -> Result<(), String> {
+        self.switch_bus(bus)?;
         if self.header != m.tx {
             self.cmd(&format!("ATSH{:03X}", m.tx), T_AT)?;
             self.cmd(&format!("ATCRA{:03X}", m.rx()), T_AT)?;
@@ -395,7 +398,11 @@ impl Worker {
         self.header = 0;
         self.set_obd()?;
         let mut supported = Vec::new();
-        let first = self.request("0100");
+        let mut first = self.request("0100");
+        if matches!(&first, Err(e) if e == "CAN ERROR") {
+            // Some clones fail the first request after a pause.
+            first = self.request("0100");
+        }
         let ok = match first {
             Ok(m) => {
                 supported.extend(Self::bitmap(&m, 0x00));
@@ -405,13 +412,19 @@ impl Worker {
                 self.log(LogKind::Warn, format!("No answer on HS-CAN 500k ({e}); trying automatic protocol search"));
                 self.cmd("ATSP0", T_AT)?;
                 self.header = 0;
-                match self.request("0100") {
+                match self.cmd("0100", T_SEARCH).and_then(|t| elm::parse_messages(&t)) {
                     Ok(m) => {
                         supported.extend(Self::bitmap(&m, 0x00));
                         true
                     }
                     Err(e) => {
-                        self.log(LogKind::Warn, format!("Vehicle did not answer ({e}). Is the ignition on?"));
+                        self.log(
+                            LogKind::Warn,
+                            format!("The engine module did not answer ({e}). Is the ignition on, and the adapter's HS/MS switch (if it has one) on HS?"),
+                        );
+                        // Leave search mode, or every later request would start a new search.
+                        self.cmd("ATSP6", T_AT)?;
+                        self.header = 0;
                         false
                     }
                 }
@@ -448,7 +461,7 @@ impl Worker {
             }
             if vin.len() != 17 {
                 if let Some(pcm) = obd::MODULES.iter().find(|m| m.name == "PCM") {
-                    if self.set_module(pcm).is_ok() {
+                    if self.set_module(pcm, Bus::Hs).is_ok() {
                         if let Ok(m) = self.request("22F190") {
                             if let Some(msg) = m.iter().find(|m| m.len() > 3 && m[0] == 0x62) {
                                 vin = msg[3..].iter().filter(|b| b.is_ascii_alphanumeric()).map(|b| *b as char).collect();
@@ -500,29 +513,81 @@ impl Worker {
         let list: Vec<usize> = (0..obd::MODULES.len()).filter(|i| ms_can || obd::MODULES[*i].bus == Bus::Hs).collect();
         let mut states = Vec::new();
         self.present.clear();
-        // Shorter answer timeout while probing modules that may not exist (ATST × 4 ms).
-        let _ = self.cmd("ATST19", T_AT);
+        // Answer timeout 50 × 4 ms = 200 ms. Real modules were seen answering after 117 ms
+        // through a clone adapter, so a shorter one can miss modules that are there.
+        let _ = self.cmd("ATST32", T_AT);
         for (n, &i) in list.iter().enumerate() {
             let m = &obd::MODULES[i];
             self.emit(Event::Progress(n as f32 / list.len() as f32));
             self.emit(Event::Busy(Some(format!("Scanning modules… {} ({}/{})", m.name, n + 1, list.len()))));
-            let mut st = ModuleState { index: i, present: false, part: None, software: None };
-            if self.set_module(m).is_ok() {
-                if let Ok(r) = self.request("3E00") {
-                    if r.iter().any(|x| x.first() == Some(&0x7E)) {
-                        st.present = true;
-                        st.part = self.request("22F113").ok().and_then(|r| Self::read_text(&r, 0x62));
-                        st.software = self.request("22F188").ok().and_then(|r| Self::read_text(&r, 0x62));
-                        self.present.push(i);
-                    }
-                }
-            }
-            states.push(st);
+            // Newer cars (seen on a 2022 Focus) run the second network at 500k too, so
+            // every module is tried at that speed first.
+            states.push(self.probe(i, Bus::Hs).0);
         }
-        let _ = self.cmd("ATST32", T_AT);
+        // Older cars: the second network at 125k, if the adapter can reach it.
+        let mut answered = false;
+        for (n, &i) in list.iter().enumerate() {
+            if obd::MODULES[i].bus != Bus::Ms || states[n].present {
+                continue;
+            }
+            let (st, can_error) = self.probe(i, Bus::Ms);
+            answered |= st.present;
+            if st.present {
+                states[n] = st;
+            } else if can_error && !answered {
+                self.log(LogKind::Info, "No network at 125k (CAN ERROR), skipping the older MS-CAN speed");
+                break;
+            }
+        }
+        let has = |w: &Self, name: &str| w.present.iter().any(|p| obd::MODULES[p.0].name == name);
+        if !self.present.is_empty() && !has(self, "PCM") {
+            self.log(
+                LogKind::Warn,
+                "Engine module not found. If the adapter has an HS/MS switch it is probably on MS: set it to HS for engine codes and live data",
+            );
+        } else if ms_can && has(self, "PCM") && !has(self, "ABS") {
+            self.log(LogKind::Info, "ABS not found. If the adapter has an HS/MS switch, set it to MS and scan again to see the other modules");
+        }
         self.emit(Event::Progress(1.0));
         self.log(LogKind::Good, format!("Found {} of {} modules", self.present.len(), list.len()));
         self.emit(Event::Modules(states));
+    }
+
+    /// Asks one module on one network whether it is there, and for its part numbers.
+    /// Also returns whether the adapter reported a CAN error (no such network).
+    fn probe(&mut self, i: usize, bus: Bus) -> (ModuleState, bool) {
+        let mut st = ModuleState { index: i, present: false, part: None, software: None };
+        if self.set_module(&obd::MODULES[i], bus).is_err() {
+            return (st, false);
+        }
+        let mut res = self.request("3E00");
+        if matches!(&res, Err(e) if e == "CAN ERROR") {
+            // Some clones fail the first request after a pause.
+            res = self.request("3E00");
+        }
+        let can_error = matches!(&res, Err(e) if e == "CAN ERROR");
+        if matches!(&res, Ok(r) if r.iter().any(|x| x.first() == Some(&0x7E))) {
+            st.present = true;
+            st.part = self.request("22F113").ok().and_then(|r| Self::read_text(&r, 0x62));
+            st.software = self.request("22F188").ok().and_then(|r| Self::read_text(&r, 0x62));
+            self.present.push((i, bus));
+        }
+        (st, can_error)
+    }
+
+    /// A request that waits longer if the module only answers "response pending".
+    fn request_patient(&mut self, hex: &str) -> Result<Vec<Vec<u8>>, String> {
+        let res = self.request(hex);
+        if !matches!(&res, Err(e) if e == "RESPONSE PENDING") {
+            return res;
+        }
+        // Fixed timeout of 255 × 4 ms = 1 s instead of the adaptive 200 ms.
+        self.cmd("ATAT0", T_AT)?;
+        self.cmd("ATSTFF", T_AT)?;
+        let res = self.request(hex);
+        self.cmd("ATAT1", T_AT)?;
+        self.cmd("ATST32", T_AT)?;
+        res
     }
 
     fn read_dtcs(&mut self, ms_can: bool) {
@@ -566,17 +631,17 @@ impl Worker {
             }
         }
         let present = self.present.clone();
-        for (n, i) in present.iter().enumerate() {
+        for (n, (i, bus)) in present.iter().enumerate() {
             let m = &obd::MODULES[*i];
             self.emit(Event::Progress(n as f32 / present.len().max(1) as f32));
             self.emit(Event::Busy(Some(format!("Reading fault codes… {}", m.name))));
-            if self.set_module(m).is_err() {
+            if self.set_module(m, *bus).is_err() {
                 failed.push(m.name.to_string());
                 continue;
             }
             // Ask only for codes whose test has failed. Asking for all (FF) also returns
             // every test that has not run yet, often more than the adapter can buffer.
-            match self.request(&format!("1902{:02X}", obd::STATUS_FAULT_MASK)) {
+            match self.request_patient(&format!("1902{:02X}", obd::STATUS_FAULT_MASK)) {
                 Ok(msgs) if !msgs.iter().any(|x| x.len() >= 3 && x[0] == 0x59 && x[1] == 0x02) => {
                     failed.push(m.name.to_string());
                     self.log(LogKind::Warn, format!("{}: fault code read refused {:02X?}", m.name, msgs.first()));
@@ -617,13 +682,13 @@ impl Worker {
             Ok(_) | Err(_) => self.log(LogKind::Warn, "OBD-II clear was not confirmed"),
         }
         let present = self.present.clone();
-        for i in present {
+        for (i, bus) in present {
             let m = &obd::MODULES[i];
             self.emit(Event::Busy(Some(format!("Clearing fault codes… {}", m.name))));
-            if self.set_module(m).is_err() {
+            if self.set_module(m, bus).is_err() {
                 continue;
             }
-            match self.request("14FFFFFF") {
+            match self.request_patient("14FFFFFF") {
                 Ok(r) if r.iter().any(|x| x.first() == Some(&0x54)) => ok += 1,
                 Ok(r) => self.log(LogKind::Warn, format!("{}: clear refused {:02X?}", m.name, r.first())),
                 Err(e) => self.log(LogKind::Warn, format!("{}: clear failed ({e})", m.name)),
@@ -683,6 +748,52 @@ mod tests {
             }
         }
         panic!("timed out");
+    }
+
+    /// A 2022 Focus as logged, with the adapter's switch on MS: the second network runs
+    /// at 500k, the engine module is not on it, and ABS needs a long timeout.
+    #[derive(Default)]
+    struct FocusMs {
+        proto: String,
+        header: String,
+        slow: bool,
+    }
+
+    impl Link for FocusMs {
+        fn send(&mut self, cmd: &str, _t: Duration) -> Result<String, String> {
+            if let Some(p) = cmd.strip_prefix("ATSP") {
+                self.proto = p.into();
+            } else if let Some(h) = cmd.strip_prefix("ATSH") {
+                self.header = h.into();
+            } else if let Some(t) = cmd.strip_prefix("ATST") {
+                self.slow = t == "FF";
+            }
+            Ok(match cmd {
+                "ATCRA" => "?",
+                c if c.starts_with("AT") => "OK",
+                _ if self.proto == "B" => "CAN ERROR",
+                _ if self.proto == "0" => "UNABLE TO CONNECT",
+                "3E00" if ["760", "740"].contains(&self.header.as_str()) => "7E 00",
+                "1902AF" if self.header == "760" && !self.slow => "7F 19 78",
+                "1902AF" if self.header == "760" => "7F 19 78\r59 02 FF C1 00 87 08",
+                "1902AF" if self.header == "740" => "59 02 FF",
+                _ => "NO DATA",
+            }
+            .into())
+        }
+    }
+
+    #[test]
+    fn second_network_at_500k() {
+        let (tx, rx) = channel();
+        let link: Box<dyn Link> = Box::<FocusMs>::default();
+        let mut w = Worker { link: Some(link), tx, wake: Box::new(|| {}), bus: Bus::Hs, header: 0, quiet: false, multi_pid: true, present: Vec::new() };
+        w.read_dtcs(true);
+        let names: Vec<&str> = w.present.iter().map(|p| obd::MODULES[p.0].name).collect();
+        assert_eq!(names, ["ABS", "DDM"]);
+        let Event::Dtcs(d, failed) = wait(&rx, |e| matches!(e, Event::Dtcs(..))) else { unreachable!() };
+        assert_eq!(d.iter().map(|x| x.code.as_str()).collect::<Vec<_>>(), ["U0100-87"]);
+        assert_eq!(failed, ["OBD-II"]);
     }
 
     #[test]

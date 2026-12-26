@@ -96,6 +96,7 @@ pub fn parse_messages(text: &str) -> Result<Vec<Vec<u8>>, String> {
         return Err(w.to_string());
     }
     let mut messages = Vec::new();
+    let mut pending = false;
     let mut multi_len: Option<usize> = None;
     let mut multi: Vec<u8> = Vec::new();
     // ELM327 ends lines with CR (ATL0) or CR LF (ATL1).
@@ -124,6 +125,7 @@ pub fn parse_messages(text: &str) -> Result<Vec<Vec<u8>>, String> {
         }
         if let Some(b) = hex_bytes(line) {
             if b.len() >= 3 && b[0] == 0x7F && b[2] == 0x78 {
+                pending = true;
                 continue;
             }
             messages.push(b);
@@ -132,6 +134,9 @@ pub fn parse_messages(text: &str) -> Result<Vec<Vec<u8>>, String> {
     if let Some(len) = multi_len {
         multi.truncate(len);
         messages.push(multi);
+    }
+    if messages.is_empty() && pending {
+        return Err("RESPONSE PENDING".into());
     }
     if messages.is_empty() {
         return Err("NO DATA".into());
@@ -188,5 +193,6 @@ mod tests {
         let m = parse_messages("7F 19 78\r59 02 FF 04 20 00 2F").unwrap();
         assert_eq!(m, vec![vec![0x59, 0x02, 0xFF, 0x04, 0x20, 0x00, 0x2F]]);
         assert!(parse_messages("NO DATA").is_err());
+        assert_eq!(parse_messages("7F 19 78").unwrap_err(), "RESPONSE PENDING");
     }
 }
