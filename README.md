@@ -26,7 +26,7 @@
 
 ![Fault codes](docs/screenshots/fault.png)
 
-> **Status: early (0.2).** So far it has only been tested against the built-in practice car.
+> **Status: early (0.3).** So far it has been tested with the built-in practice car and one real car, a 2022 Ford Focus with an ELM327 clone.
 > Reports from real adapters and vehicles are very welcome. See [Contributing](#contributing).
 
 ## Features

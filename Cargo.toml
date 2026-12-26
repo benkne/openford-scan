@@ -1,6 +1,6 @@
 [package]
 name = "openford-scan"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.87"
 description = "Open-source Ford diagnostic tool for ELM327 / STN adapters"
